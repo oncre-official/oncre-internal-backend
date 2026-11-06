@@ -60,8 +60,6 @@ export class CallController {
 
       const filter = requestFilter(query, { dateField: 'scheduledFor', convertToRegex: false });
 
-      console.log(filter);
-
       const response = await this.callService.queue(filter, skip, limit);
 
       return JsonResponse(res, response);

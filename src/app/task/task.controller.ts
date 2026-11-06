@@ -58,7 +58,7 @@ export class TaskController {
     try {
       const { skip, limit } = query;
 
-      const filter = requestFilter(query, { convertToRegex: false });
+      const filter = requestFilter(query, { dateField: 'scheduledFor', convertToRegex: false });
 
       const response = await this.taskService.queue(filter, skip, limit);
 

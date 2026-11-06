@@ -36,13 +36,16 @@ export class TaskService {
     return { data, message: 'tasks successfully fetched' };
   }
 
-  async queue(query: QueryTaskDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
-    const { search } = query;
+  async queue(query: Record<string, any>, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
+    const { search, scheduledFor } = query;
 
     const now = new Date();
 
     const caseFilter = {
-      scheduledFor: { $lte: now },
+      scheduledFor: {
+        ...(scheduledFor || {}),
+        $lte: scheduledFor?.$lte && scheduledFor.$lte < now ? scheduledFor.$lte : now,
+      },
       status: { $ne: StaffTaskStatus.COMPLETED },
     };
 
@@ -51,21 +54,38 @@ export class TaskService {
     if (search) {
       pipeline = joinSearchQuery({
         search,
-        fields: [],
+        fields: ['title'],
         query,
-        joins: [{ from: 'cases', localField: 'caseId', foreignField: '_id', as: 'case' }],
+        joins: [
+          {
+            from: 'cases',
+            localField: 'caseId',
+            foreignField: '_id',
+            as: 'case',
+            searchFields: ['product', 'description'],
+          },
+          {
+            from: 'customers',
+            localField: 'customerId',
+            foreignField: '_id',
+            as: 'customer',
+            searchFields: ['name', 'phone', 'address'],
+          },
+        ],
       });
     } else {
       pipeline = [
         { $lookup: { from: 'cases', localField: 'caseId', foreignField: '_id', as: 'case' } },
         { $unwind: '$case' },
+        { $lookup: { from: 'customers', localField: 'customerId', foreignField: '_id', as: 'customer' } },
+        { $unwind: '$customer' },
       ];
     }
 
-    pipeline.push({ $match: caseFilter });
+    if (search) pipeline.push({ $unwind: '$customer' });
+    pipeline.push({ $match: { ...caseFilter, ...query } });
 
     const data = await this.task.aggregateAndCount(pipeline, {
-      populate: [{ path: 'customer' }],
       aggregate: { skip, limit },
     });
 
