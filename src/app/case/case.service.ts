@@ -434,6 +434,8 @@ export class CaseService {
       status: RecoveryScheduleStatus.PENDING,
       completed: false,
       attempts: 0,
+      currentDay: 0,
+      lastProcessedDay: 0,
       scheduledAt: new Date(),
       call: { scheduled: false, total: 0 },
       messaging: { scheduled: false, total: 0 },

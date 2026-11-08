@@ -115,6 +115,8 @@ export interface ICaseRecoverySchedule {
   engine: RecoveryClassification;
   duration: number;
   status: RecoveryScheduleStatus;
+  currentDay: number;
+  lastProcessedDay: number;
   call: {
     scheduled: boolean;
     scheduledAt?: Date;

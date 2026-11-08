@@ -94,6 +94,14 @@ export class RecoverySchedule {
   @Prop({ type: String, enum: RecoveryScheduleStatus, default: RecoveryScheduleStatus.PENDING })
   status: RecoveryScheduleStatus;
 
+  @ApiPropertyOptional()
+  @Prop({ type: Number })
+  currentDay: number;
+
+  @ApiPropertyOptional()
+  @Prop({ type: Number })
+  lastProcessedDay: number;
+
   @ApiPropertyOptional({ type: () => RecoveryScheduleChannel })
   @Prop({ type: RecoveryScheduleChannel, default: () => ({}) })
   call: RecoveryScheduleChannel;

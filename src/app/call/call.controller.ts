@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags, ApiUnprocessableEntityResponse } from '@nestjs/swagger';
 
 import { Roles } from '@on/decorators/roles.decorator';
+import { User } from '@on/decorators/user.decorator';
 import { ErrorResponse, JsonResponse } from '@on/handlers/responses';
 import { requestFilter } from '@on/helpers/filter';
 import { ApiResponseDTO } from '@on/utils/dto/response.dto';
@@ -9,8 +10,10 @@ import { ResponseDTO } from '@on/utils/types';
 
 import { JwtAuthGuard } from '../auth/guard/auth.guard';
 import { RoleGuard } from '../auth/guard/role.guard';
+import { User as UserDocument } from '../user/model/user.model';
 
 import { CallService } from './call.service';
+import { LogCallDto } from './dto/log.dto';
 import { QueryCallDto } from './dto/query.dto';
 import { Call } from './model/call.model';
 
@@ -61,6 +64,30 @@ export class CallController {
       const filter = requestFilter(query, { dateField: 'scheduledFor', convertToRegex: false });
 
       const response = await this.callService.queue(filter, skip, limit);
+
+      return JsonResponse(res, response);
+    } catch (error) {
+      return ErrorResponse(res, error, req);
+    }
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Log Call',
+    description: 'Allows admin log calls',
+  })
+  @ApiOkResponse({ description: 'Log call outcomes', type: ApiResponseDTO })
+  @Roles('admin', 'super-admin', 'recovery-admin', 'recovery-officer')
+  @UseGuards(JwtAuthGuard, RoleGuard)
+  @Post('/log')
+  async logCalls(
+    @Body() payload: LogCallDto,
+    @User() user: UserDocument,
+    @Res() res: Response,
+    @Req() req: Request,
+  ): Promise<ResponseDTO> {
+    try {
+      const response = await this.callService.log(user, payload);
 
       return JsonResponse(res, response);
     } catch (error) {

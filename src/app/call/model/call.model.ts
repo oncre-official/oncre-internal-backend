@@ -4,6 +4,7 @@ import { ObjectId } from 'mongodb';
 import { Document, HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 import { Case } from '@on/app/case/model/case.model';
+import { RecoveryClassification } from '@on/app/case/types/index.interface';
 
 import { ICall } from '../types/call.interface';
 import { CallOutcome, CallScheduleStatus } from '../types/index.interface';
@@ -23,6 +24,10 @@ export class Call extends Document implements ICall {
   @ApiProperty({ description: 'Customer ID' })
   @Prop({ type: Types.ObjectId, ref: 'Customer', required: true, index: true })
   customerId: ObjectId;
+
+  @ApiProperty({ enum: RecoveryClassification })
+  @Prop({ type: String, enum: RecoveryClassification, index: true })
+  engine: RecoveryClassification;
 
   @ApiProperty({ description: 'Recovery day number (e.g. 1, 3, 7, 14...)' })
   @Prop({ type: Number, required: true, min: 0, index: true })
