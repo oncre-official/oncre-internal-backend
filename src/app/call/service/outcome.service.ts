@@ -6,8 +6,9 @@ import { IRecoveryEngineConfig, RECOVERY_ENGINES } from '@on/app/case/helper/con
 import { Case } from '@on/app/case/model/case.model';
 import { CaseRepository } from '@on/app/case/repository/case.repository';
 import { CaseStatus, RecoveryClassification, RecoveryScheduleStatus } from '@on/app/case/types/index.interface';
+import { MerchantType } from '@on/app/merchant/types/index.interface';
 import { MessageRepository } from '@on/app/message/repository/message.repository';
-import { MessageScheduleStatus } from '@on/app/message/types/index.interface';
+import { MessageScheduleStatus, MessageType } from '@on/app/message/types/index.interface';
 import { TaskRepository } from '@on/app/task/repository/task.repository';
 import { StaffTaskStatus } from '@on/app/task/types/index.interface';
 
@@ -45,6 +46,8 @@ export class OutcomeService {
    */
 
   public async createCallSchedule(recoveryCase: any, day: number, baseDate: Date): Promise<void> {
+    console.log('I am here');
+
     const scheduledFor = this.getScheduledDate(baseDate, day);
 
     await this.call.findOneAndCreate(
@@ -64,11 +67,16 @@ export class OutcomeService {
     );
   }
 
-  public async createMessageSchedule(recoveryCase: any, day: number, baseDate: Date): Promise<void> {
+  public async createMessageSchedule(
+    recoveryCase: any,
+    day: number,
+    baseDate: Date,
+    type = MessageType.RECOVERY,
+  ): Promise<void> {
     const scheduledFor = this.getScheduledDate(baseDate, day);
 
     await this.message.findOneAndCreate(
-      { caseId: recoveryCase._id, day },
+      { caseId: recoveryCase._id, day, type },
       {
         caseId: recoveryCase._id,
         merchantId: recoveryCase.merchantId,
@@ -76,6 +84,7 @@ export class OutcomeService {
         day,
         scheduledAt: new Date(),
         scheduledFor,
+        type,
         status: MessageScheduleStatus.PENDING,
         attempts: 0,
         meta: {
@@ -83,6 +92,11 @@ export class OutcomeService {
         },
       },
     );
+
+    const theCase = await this.cases.findById(recoveryCase._id, { populate: [{ path: 'merchant' }] });
+
+    if (day === 1 && theCase.merchant.type === MerchantType.STANDARD)
+      await this.createMessageSchedule(recoveryCase, day, baseDate, MessageType.ACTIVATION);
   }
 
   public async createTaskSchedule(

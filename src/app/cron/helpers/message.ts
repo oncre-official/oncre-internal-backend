@@ -1,39 +1,69 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
 import { CaseRepository } from '@on/app/case/repository/case.repository';
 import { CustomerRepository } from '@on/app/customer/repository/customer.repository';
+import { MerchantRepository } from '@on/app/merchant/repository/merchant.repository';
+import {
+  findTemplate,
+  IActivateMessageValues,
+  IRecoveryMessageValues,
+  renderTemplate,
+} from '@on/app/message/helpers/template';
+import { Message } from '@on/app/message/model/message.model';
+import { MessageType } from '@on/app/message/types/index.interface';
 import { TermiiService } from '@on/services/termii/service';
 import { SMSResultResponse } from '@on/services/termii/type';
 
 @Injectable()
 export class MessageHelperService {
+  private readonly logger = new Logger(MessageHelperService.name);
+
   constructor(
-    private readonly termii: TermiiService,
-    private readonly customers: CustomerRepository,
     private readonly cases: CaseRepository,
+    private readonly termii: TermiiService,
+    private readonly customer: CustomerRepository,
+    private readonly merchant: MerchantRepository,
   ) {}
 
-  async sendRecoveryMessage(message: any): Promise<SMSResultResponse> {
-    const [recoveryCase, customer] = await Promise.all([
+  async sendMessage(message: Message): Promise<SMSResultResponse> {
+    const [recoveryCase, customer, merchant] = await Promise.all([
       this.cases.findById(message.caseId),
-      this.customers.findById(message.customerId),
+      this.customer.findById(message.customerId),
+      this.merchant.findById(message.merchantId),
     ]);
 
-    if (!recoveryCase || !customer) throw new Error('Recovery case or customer not found');
-    if (!customer.phone) throw new Error('Customer phone number is missing');
+    if (!recoveryCase || !customer) throw new Error('Recovery case, customer or merchant not found');
 
-    const content = this.buildRecoveryMessage(recoveryCase, customer, message.day);
+    const template: any = findTemplate(message.type, message?.day);
+    if (!template) this.logger.warn(`No recovery template — skipping`);
 
-    return await this.termii.sendSMS(customer.phone, content);
-  }
+    console.log(template);
 
-  /**
-   * PRIVATE METHODS
-   */
+    let values: IRecoveryMessageValues | IActivateMessageValues = {};
+    let phone: string;
 
-  private buildRecoveryMessage(recoveryCase: any, customer: any, day?: number): string {
-    console.log(day, 'day');
+    switch (message.type) {
+      case MessageType.ACTIVATION:
+        values = {
+          amount: Number(recoveryCase.outstandingBalance).toLocaleString('en-NG'),
+          caseId: String(recoveryCase.caseId),
+          merchantName: merchant.name,
+        };
+        phone = merchant.phone;
+        break;
+      default:
+        values = {
+          customerName: customer.name,
+          outstandingBalance: Number(recoveryCase.outstandingBalance).toLocaleString('en-NG'),
+          caseId: String(recoveryCase.caseId),
+          merchantName: merchant.name,
+        };
+        phone = customer.phone;
+        break;
+    }
 
-    return `Hello ${customer.name}, this is a reminder regarding your outstanding repayment of ${recoveryCase.outstandingBalance}. Please make your payment as soon as possible.`;
+    const content = renderTemplate(template?.content, values);
+
+    return await this.termii.sendSMS(phone, content, { senderId: 'OnCRE', channel: 'generic' });
   }
 }

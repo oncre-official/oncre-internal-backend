@@ -86,7 +86,7 @@ export class Message extends Document implements IMessage {
 
 export const MessageSchema = SchemaFactory.createForClass(Message);
 
-MessageSchema.index({ caseId: 1, day: 1 }, { unique: true });
+MessageSchema.index({ caseId: 1, day: 1, type: 1 }, { unique: true });
 MessageSchema.index({ merchantId: 1, status: 1 });
 MessageSchema.index({ customerId: 1, status: 1 });
 MessageSchema.index({ status: 1, scheduledAt: 1 });

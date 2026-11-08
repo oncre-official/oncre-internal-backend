@@ -8,4 +8,5 @@ export enum MessageScheduleStatus {
 export enum MessageType {
   RECOVERY = 'RECOVERY',
   ACTIVATION = 'ACTIVATION',
+  CASE_CREATED = 'CASE_CREATED',
 }

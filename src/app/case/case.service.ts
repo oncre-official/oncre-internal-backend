@@ -1,16 +1,15 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ObjectId } from 'mongodb';
 import * as XLSX from 'xlsx';
 
 import { joinSearchQuery } from '@on/helpers/search';
-import { TermiiService } from '@on/services/termii/service';
 import { ServiceResponse } from '@on/utils/types';
 
-import { Customer, CustomerDocument } from '../customer/model/customer.model';
+import { CustomerDocument } from '../customer/model/customer.model';
 import { CustomerRepository } from '../customer/repository/customer.repository';
 import { LogService } from '../log/log.service';
 import { AuditAction, AuditModule, AuditStatus } from '../log/type/audit-log.interface';
-import { Merchant, MerchantDocument } from '../merchant/model/merchant.model';
+import { MerchantDocument } from '../merchant/model/merchant.model';
 import { MerchantRepository } from '../merchant/repository/merchant.repository';
 import { MerchantType } from '../merchant/types/index.interface';
 import { SharedService } from '../shared/shared.service';
@@ -39,12 +38,9 @@ interface UploadContext {
 
 @Injectable()
 export class CaseService {
-  private readonly logger = new Logger(CaseService.name);
-
   constructor(
     private readonly log: LogService,
     private readonly cases: CaseRepository,
-    private readonly termii: TermiiService,
     private readonly shared: SharedService,
     private readonly staff: StaffRepository,
     private readonly customer: CustomerRepository,
@@ -150,8 +146,6 @@ export class CaseService {
     };
 
     const data = await this.cases.create(casePayload);
-
-    await this.sendSms(merchant, customer, data);
 
     await this.log.record(creator, {
       action: AuditAction.CREATE,
@@ -393,12 +387,6 @@ export class CaseService {
       schedule,
     });
 
-    void this.sendSms(merchant, customer, data).catch((error) => {
-      this.logger.error(
-        `Failed to send SMS for case ${data.caseId}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    });
-
     return data;
   }
 
@@ -436,7 +424,6 @@ export class CaseService {
       attempts: 0,
       currentDay: 0,
       lastProcessedDay: 0,
-      scheduledAt: new Date(),
       call: { scheduled: false, total: 0 },
       messaging: { scheduled: false, total: 0 },
       task: { scheduled: false, total: 0 },
@@ -556,41 +543,5 @@ export class CaseService {
     const prefix = merchant.type === MerchantType.FINANCIAL_INSTITUTION ? 'CF' : 'CA';
 
     return this.shared.generateSequentialId('caseId', prefix, 5);
-  }
-
-  private async sendSms(merchant: Merchant, customer: Customer, newCase: CaseDocument): Promise<void> {
-    const notifications: Promise<unknown>[] = [];
-
-    const caseId = String(newCase.caseId);
-    const amount = Number(newCase.amount ?? 0).toLocaleString('en-NG');
-    const merchantName = merchant.name;
-
-    const merchantMessage = `Hello ${merchant.name},
-Case #${caseId} is now active on OnCRE.
-We've received your portfolio of ₦${amount}, and our recovery agents are already reaching out to your debtors.
-We will update you on progress. Let's get you paid.- Team OnCRE`;
-
-    const customerMessage = `Hello ${customer.name}, 
-OnCRE has opened Payment Resolution Case ${caseId} concerning an outstanding balance of ₦${amount} with creditor ${merchantName}.
-We have been asked to help resolve this payment. Please call 07127099778 or WhatsApp 08164117652 to discuss the next step.
-If this is incorrect or you have paid, let us know.`;
-
-    if (merchant.type === MerchantType.STANDARD) {
-      notifications.push(
-        this.termii
-          .sendSMS(merchant.phone, merchantMessage, { senderId: 'OnCRE', channel: 'generic' })
-          .catch((error) => {
-            this.logger.error(`Failed to send case creation SMS to merchant ${String(merchant._id)}: ${error.message}`);
-          }),
-      );
-    }
-
-    notifications.push(
-      this.termii.sendSMS(customer.phone, customerMessage, { senderId: 'OnCRE', channel: 'generic' }).catch((error) => {
-        this.logger.error(`Failed to send case creation SMS to customer ${String(customer._id)}: ${error.message}`);
-      }),
-    );
-
-    await Promise.all(notifications);
   }
 }
