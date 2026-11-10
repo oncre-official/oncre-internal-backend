@@ -1,3 +1,5 @@
+import { BadGatewayException } from '@nestjs/common';
+
 import { MessageType } from '../types/index.interface';
 
 export interface IMessageTemplate {
@@ -45,7 +47,7 @@ export const MESSAGE_TEMPLATES: IMessageTemplate[] = [
     day: 2,
     title: 'Day 2 — Follow-up',
     content:
-      'Hello {{customerName}}, we have not heard from you regarding the ₦{{outstandingBalance}} owed to {{creditorName}}. Kindly call 07127099778 to resolve this. ' +
+      'Hello {{customerName}}, we have not heard from you regarding the ₦{{outstandingBalance}} owed to {{merchantName}}. ' +
       appended,
   },
   {
@@ -61,7 +63,7 @@ export const MESSAGE_TEMPLATES: IMessageTemplate[] = [
     day: 14,
     title: 'Day 14 — Escalation Notice',
     content:
-      'Hello {{customerName}}, this is a final reminder. Your case {{caseId}} (₦{{outstandingBalance}}) will be escalated if unresolved. Call 07127099778. ' +
+      'Hello {{customerName}}, this is a final reminder. Your case {{caseId}} (₦{{outstandingBalance}}) will be escalated if unresolved. ' +
       appended,
   },
   {
@@ -69,30 +71,14 @@ export const MESSAGE_TEMPLATES: IMessageTemplate[] = [
     day: 22,
     title: 'Day 22 — Pre-legal',
     content:
-      'Hello {{customerName}}, case {{caseId}} is approaching legal review. Outstanding: ₦{{outstandingBalance}}. Contact us urgently on 07127099778. ' +
+      'Hello {{customerName}}, case {{caseId}} is approaching legal review. Outstanding: ₦{{outstandingBalance}}. ' +
       appended,
   },
   {
     type: MessageType.RECOVERY,
     day: 24,
     title: 'Day 24 — Legal Review',
-    content:
-      'Hello {{customerName}}, case {{caseId}} (₦{{outstandingBalance}}) is now under legal review. Call 07127099778 immediately to resolve. ' +
-      appended,
-  },
-  {
-    type: MessageType.ACTIVATION,
-    day: 0,
-    title: 'Portfolio Activated',
-    content:
-      "Hello {{merchantName}},\nCase #{{caseId}} is now active on OnCRE.\nWe've received your portfolio of ₦{{amount}}, and our recovery agents are already reaching out to your debtors.\nWe will update you on progress. Let's get you paid. - Team OnCRE",
-  },
-  {
-    type: MessageType.CASE_CREATED,
-    day: 0,
-    title: 'Case Opened',
-    content:
-      'Hello {{customerName}}, OnCRE has opened Payment Resolution Case {{caseId}} concerning an outstanding balance of ₦{{amount}} with creditor {{merchantName}}.\nWe have been asked to help resolve this payment. Please call 07127099778 or WhatsApp 08164117652 to discuss the next step.\nIf this is incorrect or you have paid, let us know.',
+    content: 'Hello {{customerName}}, case {{caseId}} (₦{{outstandingBalance}}) is now under legal review. ' + appended,
   },
 ];
 
@@ -106,7 +92,7 @@ export function findTemplate(type = MessageType.RECOVERY, day?: number): IMessag
 export function renderTemplate(template: string, vars: IRecoveryMessageValues | IActivateMessageValues): string {
   return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key) => {
     const value = vars[key];
-    if (value === undefined) throw new Error(`Missing template variable: ${key}`);
+    if (value === undefined) throw new BadGatewayException(`Missing template variable: ${key}`);
 
     return String(value);
   });

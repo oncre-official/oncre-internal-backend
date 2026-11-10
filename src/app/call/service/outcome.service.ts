@@ -46,8 +46,6 @@ export class OutcomeService {
    */
 
   public async createCallSchedule(recoveryCase: any, day: number, baseDate: Date): Promise<void> {
-    console.log('I am here');
-
     const scheduledFor = this.getScheduledDate(baseDate, day);
 
     await this.call.findOneAndCreate(

@@ -26,7 +26,7 @@ export class UserSeeder implements OnModuleInit {
 
     for (const userSeed of users) {
       const email = userSeed.email.trim().toLowerCase();
-      
+
       const role = await this.role.findOne({ name: userSeed.role });
       if (!role) {
         this.logger.warn(`Role not found: ${userSeed.role}`);
@@ -39,15 +39,10 @@ export class UserSeeder implements OnModuleInit {
         continue;
       }
 
-      const [ hashedPassword] = await Promise.all([
-        hashResource(userSeed.password),
-      ]);
+      const [hashedPassword] = await Promise.all([hashResource(userSeed.password)]);
 
       await this.user.create({
-    
-
-
-               countryCode: userSeed.countryCode,
+        countryCode: userSeed.countryCode,
         phone: userSeed.phone,
         email,
         password: hashedPassword,

@@ -37,8 +37,6 @@ export class MessageHelperService {
     const template: any = findTemplate(message.type, message?.day);
     if (!template) this.logger.warn(`No recovery template — skipping`);
 
-    console.log(template);
-
     let values: IRecoveryMessageValues | IActivateMessageValues = {};
     let phone: string;
 

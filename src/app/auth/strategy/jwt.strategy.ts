@@ -16,7 +16,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: Record<string, any>) {
-    const user = await this.user.findById(payload._id);
+    const options = {
+      populate: [{ path: 'role' }, { path: 'staff' }],
+    };
+
+    const user = await this.user.findById(payload._id, options);
     if (!user) throw new UnauthorizedException('User no longer exists.');
 
     return user;
