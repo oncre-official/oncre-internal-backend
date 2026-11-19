@@ -153,8 +153,6 @@ export class CallService {
         $set: {
           status: CallScheduleStatus.COMPLETED,
           completedAt: logPayload.attemptedAt,
-          outcome,
-          note,
         },
         $inc: { attempts: 1 },
       },
