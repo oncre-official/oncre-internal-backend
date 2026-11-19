@@ -1,5 +1,12 @@
 import { Body, Controller, Get, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags, ApiUnprocessableEntityResponse } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiExtraModels,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnprocessableEntityResponse,
+} from '@nestjs/swagger';
 
 import { Roles } from '@on/decorators/roles.decorator';
 import { User } from '@on/decorators/user.decorator';
@@ -14,11 +21,27 @@ import { User as UserDocument } from '../user/model/user.model';
 
 import { CallService } from './call.service';
 import { LogCallDto } from './dto/log.dto';
+import {
+  AlreadyPaidOutcomeDto,
+  CallBackLaterOutcomeDto,
+  DebtorDisputesOutcomeDto,
+  PartPaymentAgreedOutcomeDto,
+  PromiseToPayOutcomeDto,
+  RefusedToPayOutcomeDto,
+} from './dto/outcome.dto';
 import { QueryCallDto } from './dto/query.dto';
 import { Call } from './model/call.model';
 
 import type { Response, Request } from 'express';
 
+@ApiExtraModels(
+  PromiseToPayOutcomeDto,
+  PartPaymentAgreedOutcomeDto,
+  AlreadyPaidOutcomeDto,
+  CallBackLaterOutcomeDto,
+  RefusedToPayOutcomeDto,
+  DebtorDisputesOutcomeDto,
+)
 @ApiTags('Call')
 @ApiUnprocessableEntityResponse({ description: 'Error occurred', type: ApiResponseDTO })
 @Controller('api/v1/calls')

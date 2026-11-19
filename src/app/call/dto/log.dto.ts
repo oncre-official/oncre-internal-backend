@@ -17,7 +17,7 @@ import { ObjectId } from 'mongodb';
 
 import { CallDisposition } from '../types/index.interface';
 
-import { CallOutcomeDtoBase, CallOutcomeDtoDiscriminator } from './outcome.dto';
+import { CallOutcomeDtoBase, CallOutcomeDtoDiscriminator, CallOutcomeDtoSwaggerDiscriminator } from './outcome.dto';
 
 import type { CallOutcomeDto } from './outcome.dto';
 
@@ -82,6 +82,9 @@ export class LogCallDto {
   @Type(() => WrongNumberDetailsDto)
   wrongNumberDetails?: WrongNumberDetailsDto;
 
+  @ApiPropertyOptional({
+    ...CallOutcomeDtoSwaggerDiscriminator,
+  })
   @ValidateIf((o) => o.disposition === CallDisposition.ANSWERED)
   @IsOptional()
   @ValidateNested()
