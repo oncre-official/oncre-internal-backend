@@ -12,6 +12,7 @@ import {
   NigerianZone,
   RecoveryClassification,
   RecoveryMode,
+  RecoveryState,
 } from './index.interface';
 
 export interface ICase extends IBaseType {
@@ -26,10 +27,12 @@ export interface ICase extends IBaseType {
   outstandingBalance: number;
   amountPaid: number;
   amount: number;
+
   dueDate: Date;
   debtAge: number;
   lastPaymentDate?: Date;
   loanStartDate?: Date;
+
   product: Product;
   description: string;
 
@@ -37,6 +40,9 @@ export interface ICase extends IBaseType {
   comment: string;
 
   status: CaseStatus;
+  recoveryState?: RecoveryState;
+  recoveryStateUpdatedAt?: Date;
+
   nextAction: string;
   nextActionAt: Date;
   agentId: ObjectId;

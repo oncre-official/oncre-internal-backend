@@ -11,7 +11,7 @@ import { CallLog } from './model/call-log.model';
 import { CallLogRepository } from './repository/call-log.repository';
 import { CallRepository } from './repository/call.repository';
 import { OutcomeService } from './service/outcome.service';
-import { CallScheduleStatus } from './types/index.interface';
+import { CallDisposition, CallScheduleStatus, IHandleOutcome } from './types/index.interface';
 
 @Injectable()
 export class CallService {
@@ -103,7 +103,9 @@ export class CallService {
   }
 
   async log(user: User, payload: LogCallDto): Promise<ServiceResponse<CallLog>> {
-    const { callId, outcome, note } = payload;
+    const { callId, disposition, outcome, note, identityConfirmed } = payload;
+
+    this.validateLogPayload(payload);
 
     const call = await this.call.findById(callId, { populate: [{ path: 'case', populate: { path: 'merchant' } }] });
     if (!call) throw new NotFoundException('Call with id not found');
@@ -123,14 +125,26 @@ export class CallService {
       customerId: call.customerId,
       day: call.day,
       attemptNumber,
-      outcome,
+      disposition,
+      identityConfirmed,
+      reasonNothingAgreed: payload.reasonNothingAgreed,
+      switchedOffDetails: payload.switchedOffDetails,
+      wrongNumberDetails: payload.wrongNumberDetails,
       note,
       attemptedAt: new Date(),
     };
 
     const log = await this.callLog.create(logPayload);
 
-    await this.outcome.handleOutcome({ call, outcome, case: call.case });
+    const outcomePayload: IHandleOutcome = {
+      call,
+      case: call.case,
+      disposition,
+      outcome: outcome?.conversationOutcome,
+      payload: outcome?.data,
+    };
+
+    await this.outcome.handleOutcome(outcomePayload);
 
     const completedCall = await this.call.findOneAndUpdate(
       { _id: call._id, status: { $ne: CallScheduleStatus.COMPLETED }, attempts: call.attempts ?? 0 },
@@ -148,5 +162,49 @@ export class CallService {
     if (!completedCall) throw new BadRequestException('Call was updated by another request. Refresh and try again.');
 
     return { data: log, message: `Call logged successfully` };
+  }
+
+  /**
+   * PRIVATE METHODS
+   */
+  private validateLogPayload(payload: LogCallDto): void {
+    const { disposition, outcome, identityConfirmed, reasonNothingAgreed, switchedOffDetails, wrongNumberDetails } =
+      payload;
+
+    if (disposition === CallDisposition.ANSWERED) {
+      if (identityConfirmed === undefined)
+        throw new BadRequestException('Identity confirmation is required for answered calls.');
+
+      if (!outcome && !reasonNothingAgreed)
+        throw new BadRequestException('Provide a reason when no conversation outcome is selected.');
+
+      if (outcome && reasonNothingAgreed)
+        throw new BadRequestException('Reason nothing agreed cannot be provided when an outcome is selected.');
+
+      if (switchedOffDetails || wrongNumberDetails)
+        throw new BadRequestException('Switched-off and wrong-number details are not valid for answered calls.');
+    }
+
+    if (disposition === CallDisposition.NO_ANSWER) {
+      if (outcome || identityConfirmed !== undefined || reasonNothingAgreed || switchedOffDetails || wrongNumberDetails)
+        throw new BadRequestException('No-answer calls cannot contain conversation outcome or contact details.');
+    }
+
+    if (disposition === CallDisposition.SWITCHED_OFF) {
+      if (outcome || identityConfirmed !== undefined || reasonNothingAgreed || wrongNumberDetails) {
+        throw new BadRequestException(
+          'Switched-off calls cannot contain conversation outcomes or wrong-number details.',
+        );
+      }
+    }
+
+    if (disposition === CallDisposition.WRONG_NUMBER) {
+      if (!wrongNumberDetails) throw new BadRequestException('Wrong-number details are required.');
+      if (outcome || identityConfirmed !== undefined || reasonNothingAgreed || switchedOffDetails) {
+        throw new BadRequestException(
+          'Wrong-number calls cannot contain conversation outcomes or other disposition details.',
+        );
+      }
+    }
   }
 }

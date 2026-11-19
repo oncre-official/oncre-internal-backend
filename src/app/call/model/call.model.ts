@@ -7,7 +7,7 @@ import { Case } from '@on/app/case/model/case.model';
 import { RecoveryClassification } from '@on/app/case/types/index.interface';
 
 import { ICall } from '../types/call.interface';
-import { CallOutcome, CallScheduleStatus } from '../types/index.interface';
+import { CallScheduleStatus } from '../types/index.interface';
 
 export type CallDocument = HydratedDocument<Call>;
 
@@ -58,10 +58,6 @@ export class Call extends Document implements ICall {
   @ApiPropertyOptional({ description: 'When the call was completed' })
   @Prop({ type: Date })
   completedAt?: Date;
-
-  @ApiPropertyOptional({ enum: CallOutcome, description: 'Outcome of the call (if completed)' })
-  @Prop({ type: String, enum: CallOutcome })
-  outcome?: CallOutcome;
 
   @ApiPropertyOptional({ description: 'Agent notes' })
   @Prop({ type: String, trim: true })

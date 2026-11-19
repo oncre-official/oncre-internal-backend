@@ -12,13 +12,12 @@ import { MessageScheduleStatus, MessageType } from '@on/app/message/types/index.
 import { TaskRepository } from '@on/app/task/repository/task.repository';
 import { StaffTaskStatus } from '@on/app/task/types/index.interface';
 
-import { CallOutcome, CallScheduleStatus, IHandleOutcome } from '../types/index.interface';
+import { CallDisposition, CallScheduleStatus, ConversationOutcome, IHandleOutcome } from '../types/index.interface';
 
 const LOCK_MINUTES = 15;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
-type OutcomeHandler = (call: Call, callCase?: Case) => Promise<void>;
-
+type OutcomeHandler = (call: Call, callCase: Case, data: Record<string, any>) => Promise<void>;
 @Injectable()
 export class OutcomeService {
   private readonly logger = new Logger(OutcomeService.name);
@@ -31,12 +30,34 @@ export class OutcomeService {
   ) {}
 
   async handleOutcome(payload: IHandleOutcome): Promise<void> {
-    const { call, outcome, case: callCase } = payload;
+    const { call, disposition, outcome, payload: data, case: callCase } = payload;
+
+    switch (disposition) {
+      case CallDisposition.WRONG_NUMBER:
+        await this.pauseEngine(call, 'Invalid Number');
+        return;
+
+      case CallDisposition.NO_ANSWER:
+        await this.reschedule(callCase, call.day);
+        return;
+
+      case CallDisposition.SWITCHED_OFF:
+        await this.handleSwitchedOff(call, callCase, payload);
+        return;
+
+      case CallDisposition.ANSWERED:
+        break;
+
+      default:
+        throw new BadRequestException(`Unsupported call disposition: ${String(disposition)}`);
+    }
+
+    if (!callCase) throw new NotFoundException(`Case not found for call ${String(call?._id)}`);
 
     const handler = this.outcomeHandlers[outcome];
     if (!handler) throw new Error(`No handler for outcome: ${outcome}`);
 
-    await handler(call, callCase);
+    await handler(call, callCase, data ?? {});
 
     this.logger.log('Outcome handled successfully');
   }
@@ -137,23 +158,33 @@ export class OutcomeService {
    * PRIVATE METHODS
    */
 
-  private readonly outcomeHandlers: Record<CallOutcome, OutcomeHandler> = {
-    [CallOutcome.NO_ANSWER]: async (call, callCase) => {
-      if (!callCase) throw new NotFoundException(`Case not found for call ${String(call?._id)}`);
-
-      await this.reschedule(callCase, call.day);
+  private readonly outcomeHandlers: Record<ConversationOutcome, OutcomeHandler> = {
+    [ConversationOutcome.PROMISE_TO_PAY]: async (call, callCase, data) => {
+      await this.handlePromiseToPay(call, callCase, data);
     },
 
-    [CallOutcome.PROMISE_TO_PAY]: async (call) => {
-      await this.holdEscalation(call, 48);
+    [ConversationOutcome.PART_PAYMENT_AGREED]: async (call, callCase, data) => {
+      await this.handlePaymentPlan(call, callCase, data);
     },
 
-    [CallOutcome.PART_PAYMENT_AGREED]: async (call) => {
-      await this.handlePaymentPlan(call);
+    [ConversationOutcome.ALREADY_PAID]: async (call, callCase, data) => {
+      await this.handleAlreadyPaid(call, callCase, data);
     },
 
-    [CallOutcome.WRONG_NUMBER]: async (call) => {
-      await this.pauseEngine(call, 'Invalid Number');
+    [ConversationOutcome.CALL_BACK_LATER]: async (call, callCase, data) => {
+      await this.handleCallBackLater(call, callCase, data);
+    },
+
+    [ConversationOutcome.REFUSED_TO_PAY]: async (call, callCase, data) => {
+      await this.handleRefusedToPay(call, callCase, data);
+    },
+
+    [ConversationOutcome.DEBTOR_DISPUTES]: async (call, callCase, data) => {
+      await this.handleDebtorDisputes(call, callCase, data);
+    },
+
+    [ConversationOutcome.ENGAGED_NO_AGREEMENT]: async (call, callCase, data) => {
+      await this.handleDebtorDisputes(call, callCase, data);
     },
   };
 
@@ -261,15 +292,6 @@ export class OutcomeService {
     }
   }
 
-  private async holdEscalation(call: Call, hours: number) {
-    console.log(hours);
-    await this.cases.findById(call.caseId);
-  }
-
-  private async handlePaymentPlan(call: Call) {
-    await this.cases.findById(call.caseId);
-  }
-
   private async pauseEngine(call: Call, reason: string) {
     if (!call.case) await call.populate('case');
     if (!call.case) throw new NotFoundException(`Case not found for call ${String(call._id)}`);
@@ -278,6 +300,124 @@ export class OutcomeService {
       is_paused: true,
       pause_reason: reason,
     });
+  }
+
+  private async handleSwitchedOff(call: Call, callCase: Case, payload: Record<string, any>): Promise<void> {
+    await this.cases.findById(call.caseId);
+
+    this.logger.log(`Phone switched off for case ${callCase.caseId}`);
+
+    console.log(payload);
+
+    // This is different from NO_ANSWER.
+    // The flow calls for a neutral callback SMS without debt details.
+    // Add that message action when implementing the messaging rules.
+  }
+
+  private async handlePromiseToPay(call: Call, callCase: Case, payload: Record<string, any>): Promise<void> {
+    this.logger.log(`Promise to pay recorded for case ${callCase.caseId}`);
+
+    await this.cases.findById(call.caseId);
+
+    console.log(payload);
+
+    // data contains:
+    // promisedDate
+    // promisedAmount
+    // paymentType
+    // paymentRoute (optional)
+
+    // Next: create the promise record and set the case recovery state
+    // to PROMISE_PENDING.
+  }
+
+  private async handlePaymentPlan(call: Call, callCase: Case, payload: Record<string, any>): Promise<void> {
+    this.logger.log(`Payment plan recorded for case ${callCase.caseId}`);
+
+    await this.cases.findById(call.caseId);
+
+    console.log(payload);
+
+    // data contains:
+    // numberOfInstalments
+    // amountPerInstalment
+    // frequency
+    // firstDueDate
+
+    // Next: create the pending payment plan.
+    // The plan must remain pending until institution approval
+    // and debtor acceptance.
+  }
+
+  private async handleAlreadyPaid(call: Call, callCase: Case, payload: Record<string, any>): Promise<void> {
+    this.logger.log(`Already paid reported for case ${callCase.caseId}`);
+
+    await this.cases.findById(call.caseId);
+
+    console.log(payload);
+
+    // data contains:
+    // paymentDate
+    // amount
+    // channel
+    // reference (optional)
+    // proofAvailable
+    // proofSubmissionMethod (when applicable)
+
+    // Next: open reconciliation and request/record payment proof.
+  }
+
+  private async handleCallBackLater(call: Call, callCase: Case, payload: Record<string, any>): Promise<void> {
+    this.logger.log(`Callback requested for case ${callCase.caseId}`);
+
+    await this.cases.findById(call.caseId);
+
+    console.log(payload);
+
+    // data contains:
+    // callbackDate
+    // timeWindow
+    // specificTime (when applicable)
+    // preferredNumber (optional)
+
+    // Next: create a callback task and suppress automated calls
+    // until the callback window has passed.
+  }
+
+  private async handleRefusedToPay(call: Call, callCase: Case, payload: Record<string, any>): Promise<void> {
+    this.logger.log(`Refusal to pay recorded for case ${callCase.caseId}`);
+
+    await this.cases.findById(call.caseId);
+
+    console.log(payload);
+
+    // data contains:
+    // reason
+    // isDispute
+
+    // If the reason is a dispute, the request should have been routed
+    // to DEBTOR_DISPUTES before it gets here.
+    // If the debtor can afford a smaller amount, it should have been
+    // routed to PART_PAYMENT_AGREED.
+    // This handler is for a genuine refusal to pay.
+  }
+
+  private async handleDebtorDisputes(call: Call, callCase: Case, payload: Record<string, any>): Promise<void> {
+    this.logger.log(`Debt dispute recorded for case ${callCase.caseId}`);
+
+    await this.cases.findById(call.caseId);
+
+    console.log(payload);
+
+    // data contains:
+    // disputedPart
+    // disputedAmount (when applicable)
+    // reason
+    // supportingDocuments
+    // proofSubmissionMethod (when applicable)
+    // statement
+
+    // Next: open the dispute and pause recovery pending review.
   }
 
   /**

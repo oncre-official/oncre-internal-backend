@@ -6,10 +6,12 @@ import { Document, HydratedDocument, Schema as MongooseSchema, Types } from 'mon
 import { Case } from '@on/app/case/model/case.model';
 import { Customer } from '@on/app/customer/model/customer.model';
 
-import { CallOutcome } from '../types/index.interface';
+import { CallDisposition } from '../types/index.interface';
 import { ICallLog } from '../types/log.interface';
 
 import { Call } from './call.model';
+
+import type { ISwitchedOffDetails, IWrongNumberDetails } from '../types/log.interface';
 
 export type CallLogDocument = HydratedDocument<CallLog>;
 
@@ -43,9 +45,25 @@ export class CallLog extends Document implements ICallLog {
   @Prop({ type: Number, required: false, min: 0 })
   day: number;
 
-  @ApiPropertyOptional({ enum: CallOutcome, description: 'Outcome of the call (if completed)' })
-  @Prop({ type: String, enum: CallOutcome })
-  outcome: CallOutcome;
+  @ApiPropertyOptional({ enum: CallDisposition, description: 'Outcome of the call (if completed)' })
+  @Prop({ type: String, enum: CallDisposition })
+  disposition: CallDisposition;
+
+  @ApiPropertyOptional({ description: 'Whether the customer identity was confirmed' })
+  @Prop({ type: Boolean })
+  identityConfirmed: boolean;
+
+  @ApiPropertyOptional({ description: 'Reason nothing was agreed' })
+  @Prop({ type: String, trim: true })
+  reasonNothingAgreed: string;
+
+  @ApiPropertyOptional({ description: 'Details when the phone is switched off' })
+  @Prop({ type: MongooseSchema.Types.Mixed })
+  switchedOffDetails: ISwitchedOffDetails;
+
+  @ApiPropertyOptional({ description: 'Details when the number is incorrect' })
+  @Prop({ type: MongooseSchema.Types.Mixed })
+  wrongNumberDetails: IWrongNumberDetails;
 
   @ApiPropertyOptional({ description: 'Agent notes' })
   @Prop({ type: String, trim: true })
