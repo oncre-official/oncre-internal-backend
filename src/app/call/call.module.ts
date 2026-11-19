@@ -12,8 +12,10 @@ import { UserModule } from '../user/user.module';
 import { CallController } from './call.controller';
 import { CallService } from './call.service';
 import { CallLog, CallLogSchema } from './model/call-log.model';
+import { CallOutcome, CallOutcomeSchema } from './model/call-outcome.model';
 import { Call, CallSchema } from './model/call.model';
 import { CallLogRepository } from './repository/call-log.repository';
+import { CallOutcomeRepository } from './repository/call-outcome.repository copy';
 import { CallRepository } from './repository/call.repository';
 import { OutcomeService } from './service/outcome.service';
 
@@ -22,6 +24,7 @@ import { OutcomeService } from './service/outcome.service';
     MongooseModule.forFeature([
       { name: Call.name, schema: CallSchema },
       { name: CallLog.name, schema: CallLogSchema },
+      { name: CallOutcome.name, schema: CallOutcomeSchema },
     ]),
     UserModule,
     LogModule,
@@ -32,7 +35,7 @@ import { OutcomeService } from './service/outcome.service';
     TaskModule,
   ],
   controllers: [CallController],
-  providers: [CallRepository, CallService, CallRepository, CallLogRepository, OutcomeService],
-  exports: [CallRepository, CallService, CallRepository, CallLogRepository, OutcomeService],
+  providers: [CallRepository, CallService, CallRepository, CallLogRepository, CallOutcomeRepository, OutcomeService],
+  exports: [CallRepository, CallService, CallRepository, CallLogRepository, CallOutcomeRepository, OutcomeService],
 })
 export class CallModule {}

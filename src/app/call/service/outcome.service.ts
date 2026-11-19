@@ -12,6 +12,7 @@ import { MessageScheduleStatus, MessageType } from '@on/app/message/types/index.
 import { TaskRepository } from '@on/app/task/repository/task.repository';
 import { StaffTaskStatus } from '@on/app/task/types/index.interface';
 
+import { CallOutcomeRepository } from '../repository/call-outcome.repository copy';
 import { CallDisposition, CallScheduleStatus, ConversationOutcome, IHandleOutcome } from '../types/index.interface';
 
 const LOCK_MINUTES = 15;
@@ -27,10 +28,11 @@ export class OutcomeService {
     private readonly task: TaskRepository,
     private readonly cases: CaseRepository,
     private readonly message: MessageRepository,
+    private readonly outcome: CallOutcomeRepository,
   ) {}
 
   async handleOutcome(payload: IHandleOutcome): Promise<void> {
-    const { call, disposition, outcome, payload: data, case: callCase } = payload;
+    const { call, log, disposition, outcome, payload: data, case: callCase } = payload;
 
     switch (disposition) {
       case CallDisposition.WRONG_NUMBER:
@@ -53,6 +55,19 @@ export class OutcomeService {
     }
 
     if (!callCase) throw new NotFoundException(`Case not found for call ${String(call?._id)}`);
+
+    await this.outcome.create({
+      callId: call._id,
+      callLogId: log._id,
+      caseId: call.caseId,
+      merchantId: call.merchantId,
+      customerId: call.customerId,
+      agentId: log.agentId,
+      outcome,
+      data,
+      processed: true,
+      processedAt: new Date(),
+    });
 
     const handler = this.outcomeHandlers[outcome];
     if (!handler) throw new Error(`No handler for outcome: ${outcome}`);

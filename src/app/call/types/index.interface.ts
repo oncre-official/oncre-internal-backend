@@ -1,5 +1,6 @@
 import { Case } from '@on/app/case/model/case.model';
 
+import { CallLog } from '../model/call-log.model';
 import { Call } from '../model/call.model';
 
 export enum CallScheduleStatus {
@@ -163,6 +164,7 @@ export interface IDebtorDisputeOutcome {
 export interface IHandleOutcome {
   call: Call;
   case: Case;
+  log: CallLog;
   disposition: CallDisposition;
   outcome?: ConversationOutcome | any;
   payload?: Record<string, any>;

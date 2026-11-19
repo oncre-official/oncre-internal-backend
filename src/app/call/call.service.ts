@@ -139,6 +139,7 @@ export class CallService {
     const outcomePayload: IHandleOutcome = {
       call,
       case: call.case,
+      log,
       disposition,
       outcome: outcome?.conversationOutcome,
       payload: outcome?.data,

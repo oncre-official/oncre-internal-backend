@@ -73,7 +73,7 @@ export interface ICallOutcome extends IBaseType {
   merchantId: ObjectId;
   customerId: ObjectId;
   agentId: ObjectId;
-  type: ConversationOutcome;
+  outcome: ConversationOutcome;
   data: IPromiseToPay | IPartPaymentAgreed | IAlreadyPaid | ICallBackLater | IRefusedToPay | IDebtorDisputes;
   recoveryState?: RecoveryState;
   processed: boolean;
