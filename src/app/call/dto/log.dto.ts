@@ -65,7 +65,7 @@ export class LogCallDto {
   identityConfirmed?: boolean;
 
   @ApiPropertyOptional()
-  @ValidateIf((o) => o.disposition === CallDisposition.ANSWERED && (!o.outcomes || o.outcomes.length === 0))
+  @ValidateIf((o) => o.disposition === CallDisposition.ANSWERED && !o.outcome)
   @IsString()
   @MaxLength(500)
   reasonNothingAgreed?: string;

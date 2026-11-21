@@ -229,8 +229,8 @@ export class DebtorDisputesOutcomeDto {
 export class CallOutcomeDtoBase {}
 
 export type CallOutcomeDto =
-  | PromiseToPayOutcomeDto
   | PartPaymentAgreedOutcomeDto
+  | PromiseToPayOutcomeDto
   | AlreadyPaidOutcomeDto
   | CallBackLaterOutcomeDto
   | RefusedToPayOutcomeDto
@@ -241,12 +241,12 @@ export const CallOutcomeDtoDiscriminator = {
     property: 'conversationOutcome',
     subTypes: [
       {
-        name: ConversationOutcome.PROMISE_TO_PAY,
-        value: PromiseToPayOutcomeDto,
-      },
-      {
         name: ConversationOutcome.PART_PAYMENT_AGREED,
         value: PartPaymentAgreedOutcomeDto,
+      },
+      {
+        name: ConversationOutcome.PROMISE_TO_PAY,
+        value: PromiseToPayOutcomeDto,
       },
       {
         name: ConversationOutcome.ALREADY_PAID,
@@ -271,8 +271,8 @@ export const CallOutcomeDtoDiscriminator = {
 
 export const CallOutcomeDtoSwaggerDiscriminator = {
   oneOf: [
-    { $ref: getSchemaPath(PromiseToPayOutcomeDto) },
     { $ref: getSchemaPath(PartPaymentAgreedOutcomeDto) },
+    { $ref: getSchemaPath(PromiseToPayOutcomeDto) },
     { $ref: getSchemaPath(AlreadyPaidOutcomeDto) },
     { $ref: getSchemaPath(CallBackLaterOutcomeDto) },
     { $ref: getSchemaPath(RefusedToPayOutcomeDto) },
