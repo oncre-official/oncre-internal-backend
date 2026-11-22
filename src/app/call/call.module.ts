@@ -4,6 +4,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { CaseModule } from '../case/case.module';
 import { LogModule } from '../log/log.module';
 import { MessageModule } from '../message/message.module';
+import { PaymentModule } from '../payment/payment.module';
 import { RoleModule } from '../role/role.module';
 import { SharedModule } from '../shared/shared.module';
 import { TaskModule } from '../task/task.module';
@@ -31,8 +32,9 @@ import { OutcomeService } from './service/outcome.service';
     RoleModule,
     SharedModule,
     CaseModule,
-    MessageModule,
     TaskModule,
+    PaymentModule,
+    MessageModule,
   ],
   controllers: [CallController],
   providers: [CallRepository, CallService, CallRepository, CallLogRepository, CallOutcomeRepository, OutcomeService],

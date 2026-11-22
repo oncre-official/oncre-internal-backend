@@ -1,6 +1,6 @@
-import { IExternalLog } from '@on/app/log/type/log.interface';
 import { ObjectId } from 'mongodb';
 
+import { IExternalLog } from '@on/app/log/type/log.interface';
 
 interface IInitializeRequest {
   userId: ObjectId;

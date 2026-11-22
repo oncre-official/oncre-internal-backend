@@ -4,6 +4,7 @@ import { Product } from '@on/app/merchant/types/index.interface';
 import { IBaseType } from '@on/utils/types';
 
 import {
+  CallOutcome,
   CaseSource,
   CaseStatus,
   ICaseAssetDetails,
@@ -41,6 +42,7 @@ export interface ICase extends IBaseType {
 
   status: CaseStatus;
   recoveryState?: RecoveryState;
+  prevRecoveryState?: RecoveryState;
   recoveryStateUpdatedAt?: Date;
 
   nextAction: string;
@@ -76,4 +78,10 @@ export interface ICase extends IBaseType {
   activatedAt?: Date;
   recoveredAt?: Date;
   closedAt?: Date;
+
+  programmeStartAt?: Date;
+  lastContactAt?: Date;
+  identityConfirmedAt?: Date;
+  lastOutcome?: CallOutcome;
+  lastOutcomeAt?: Date;
 }

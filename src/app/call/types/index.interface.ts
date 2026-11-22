@@ -120,6 +120,13 @@ export enum ProofSubmissionMethod {
   OTHER = 'other',
 }
 
+export enum CallPurpose {
+  PROGRAMME = 'PROGRAMME',
+  RETRY = 'RETRY',
+  FOLLOW_UP = 'FOLLOW_UP',
+  CALLBACK = 'CALLBACK',
+}
+
 export interface IPartPaymentOutcome {
   type: ConversationOutcome.PART_PAYMENT_AGREED;
   numberOfInstalments: number;

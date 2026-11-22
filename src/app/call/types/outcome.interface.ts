@@ -75,6 +75,8 @@ export interface ICallOutcome extends IBaseType {
   agentId: ObjectId;
   outcome: ConversationOutcome;
   data: IPromiseToPay | IPartPaymentAgreed | IAlreadyPaid | ICallBackLater | IRefusedToPay | IDebtorDisputes;
+  refModel?: 'PromiseToPay' | 'PaymentPlan' | 'PaymentReconciliation' | 'Callback' | 'Dispute';
+  refId?: ObjectId;
   recoveryState?: RecoveryState;
   processed: boolean;
   processedAt?: Date;

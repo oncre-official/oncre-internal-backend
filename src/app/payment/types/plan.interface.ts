@@ -2,48 +2,43 @@ import { ObjectId } from 'mongodb';
 
 import { IBaseType } from '@on/utils/types';
 
-export enum PaymentPlanStatus {
-  PENDING = 'pending',
-  AWAITING_ACCEPTANCE = 'awaiting_acceptance',
-  ACTIVE = 'active',
-  DECLINED = 'declined',
-  COMPLETED = 'completed',
-  CANCELLED = 'cancelled',
-}
-
-export enum InstalmentStatus {
-  PENDING = 'pending',
-  DUE = 'due',
-  PAYMENT_IN_APPROVAL = 'payment_in_approval',
-  PAID = 'paid',
-  MISSED = 'missed',
-}
+import {
+  InstallmentPaymentStatus,
+  PaymentFrequency,
+  PaymentGenerationStatus,
+  PaymentPlanStatus,
+} from './index.interface';
 
 export interface IPaymentPlan extends IBaseType {
   caseId: ObjectId;
-  callOutcomeId: ObjectId;
+  outcomeId: ObjectId;
   merchantId: ObjectId;
   customerId: ObjectId;
   numberOfInstalments: number;
   amountPerInstalment: number;
   totalAmount: number;
-  frequency: 'weekly' | 'fortnightly' | 'monthly';
-  firstDueDate: Date;
+  frequency: PaymentFrequency;
   status: PaymentPlanStatus;
+  firstDueDate: Date;
   approvedAt?: Date;
   approvedBy?: ObjectId;
   acceptedAt?: Date;
   declinedAt?: Date;
   declineReason?: string;
+  meta?: Record<string, any>;
 }
 
-export interface IPaymentInstalment extends IBaseType {
-  paymentPlanId: ObjectId;
+export interface IPaymentInstallment extends IBaseType {
+  planId: ObjectId;
   caseId: ObjectId;
   instalmentNumber: number;
   amount: number;
   dueDate: Date;
-  status: InstalmentStatus;
+  status: InstallmentPaymentStatus;
+  generationStatus: PaymentGenerationStatus;
+  paymentUrl: string;
+  reference: string;
   paymentId?: ObjectId;
   paidAt?: Date;
+  meta?: Record<string, any>;
 }

@@ -11,12 +11,14 @@ import { CronModule } from './app/cron/cron.module';
 import { CustomerModule } from './app/customer/customer.module';
 import { LogModule } from './app/log/log.module';
 import { MessageModule } from './app/message/message.module';
+import { PaymentModule } from './app/payment/payment.module';
 import { RoleModule } from './app/role/role.module';
 import { SharedModule } from './app/shared/shared.module';
 import { StaffModule } from './app/staff/staff.module';
 import { TaskModule } from './app/task/task.module';
 import { UserModule } from './app/user/user.module';
 import { AppController } from './app.controller';
+import { AppService } from './app.service';
 import { config } from './config';
 import { HttpExceptionFilter } from './handlers/exceptions/http-exception.filter';
 
@@ -36,6 +38,7 @@ import { HttpExceptionFilter } from './handlers/exceptions/http-exception.filter
     CustomerModule,
     CronModule,
     TaskModule,
+    PaymentModule,
     ScheduleModule.forRoot(),
   ],
   controllers: [AppController],
@@ -44,6 +47,7 @@ import { HttpExceptionFilter } from './handlers/exceptions/http-exception.filter
       useClass: HttpExceptionFilter,
       provide: APP_FILTER,
     },
+    AppService,
   ],
 })
 export class AppModule {}

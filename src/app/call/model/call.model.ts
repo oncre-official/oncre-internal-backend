@@ -25,6 +25,10 @@ export class Call extends Document implements ICall {
   @Prop({ type: Types.ObjectId, ref: 'Customer', required: true, index: true })
   customerId: ObjectId;
 
+  @ApiProperty({ description: 'Agent ID' })
+  @Prop({ type: Types.ObjectId, ref: 'Staff', required: true, index: true })
+  agentId: ObjectId;
+
   @ApiProperty({ enum: RecoveryClassification })
   @Prop({ type: String, enum: RecoveryClassification, index: true })
   engine: RecoveryClassification;

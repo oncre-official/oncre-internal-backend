@@ -29,17 +29,42 @@ export class CaseFlagsDto implements ICaseFlags {
   @ApiPropertyOptional({ default: false })
   @IsOptional()
   @IsBoolean()
-  disputed?: boolean;
+  paymentInApproval?: boolean;
 
   @ApiPropertyOptional({ default: false })
   @IsOptional()
   @IsBoolean()
-  deceased?: boolean;
+  disputeOpen?: boolean;
 
   @ApiPropertyOptional({ default: false })
   @IsOptional()
   @IsBoolean()
-  inLegalProcess?: boolean;
+  callbackOpen?: boolean;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  planApprovalPending?: boolean;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  wrongNumber?: boolean;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  reconciliationOpen?: boolean;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  inContinuationWorkflow?: boolean;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  escalationApproved?: boolean;
 }
 
 export class CaseAssetDetailsDto implements ICaseAssetDetails {

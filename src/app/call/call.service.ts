@@ -112,7 +112,7 @@ export class CallService {
 
     if (call.status === CallScheduleStatus.COMPLETED) throw new BadRequestException('Call has already been logged');
 
-    const agentId = user && user?.staff ? user?.staff?._id : null;
+    const agentId = user && user?.staff ? user?.staff?._id : call.case?.agentId;
     if (!agentId) throw new BadRequestException('Agent id can not be null');
 
     const attemptNumber = (call.attempts ?? 0) + 1;

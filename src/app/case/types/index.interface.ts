@@ -22,6 +22,7 @@ export enum CaseStatus {
   UNREACHABLE = 'UNREACHABLE',
   ESCALATION_REVIEW = 'ESCALATION_REVIEW',
   PAID_IN_FULL_CLOSED = 'PAID_IN_FULL_CLOSED',
+  COMPLETED = 'completed',
 }
 
 export enum CaseFlag {
@@ -48,9 +49,14 @@ export interface ICaseLocation {
 }
 
 export interface ICaseFlags {
-  disputed?: boolean;
-  deceased?: boolean;
-  in_legal_process?: boolean;
+  paymentInApproval?: boolean;
+  disputeOpen?: boolean;
+  callbackOpen?: boolean;
+  planApprovalPending?: boolean;
+  wrongNumber?: boolean;
+  reconciliationOpen?: boolean;
+  inContinuationWorkflow?: boolean;
+  escalationApproved?: boolean;
 }
 
 export interface ICaseAssetDetails {
@@ -109,6 +115,19 @@ export enum TaskPriority {
   LOW = 'low',
   MEDIUM = 'medium',
   HIGH = 'high',
+}
+
+export enum CallOutcome {
+  ANSWERED = 'ANSWERED',
+  NO_ANSWER = 'NO_ANSWER',
+  SWITCHED_OFF = 'SWITCHED_OFF',
+  PROMISE_TO_PAY = 'PROMISE_TO_PAY',
+  PART_PAYMENT_AGREED = 'PART_PAYMENT_AGREED',
+  ALREADY_PAID = 'ALREADY_PAID',
+  CALL_BACK_LATER = 'CALL_BACK_LATER',
+  REFUSED_TO_PAY = 'REFUSED_TO_PAY',
+  DEBTOR_DISPUTES = 'DEBTOR_DISPUTES',
+  WRONG_NUMBER = 'WRONG_NUMBER',
 }
 
 export interface ICaseRecoverySchedule {

@@ -10,7 +10,15 @@ import { Product } from '@on/app/merchant/types/index.interface';
 import { Staff } from '@on/app/staff/model/staff.model';
 
 import { ICase } from '../types/case.interface';
-import { CaseSource, CaseStatus, NigerianZone, RecoveryClassification, RecoveryMode } from '../types/index.interface';
+import {
+  CallOutcome,
+  CaseSource,
+  CaseStatus,
+  NigerianZone,
+  RecoveryClassification,
+  RecoveryMode,
+  RecoveryState,
+} from '../types/index.interface';
 
 import {
   CaseAssetDetails,
@@ -98,6 +106,18 @@ export class Case extends Document implements ICase {
   @ApiProperty({ enum: CaseStatus })
   @Prop({ type: String, enum: CaseStatus, required: true, default: CaseStatus.NEW_IMPORTED })
   status: CaseStatus;
+
+  @ApiProperty({ enum: RecoveryState })
+  @Prop({ type: String, enum: RecoveryState })
+  recoveryState?: RecoveryState;
+
+  @ApiProperty({ enum: RecoveryState })
+  @Prop({ type: String, enum: RecoveryState })
+  prevRecoveryState?: RecoveryState;
+
+  @ApiPropertyOptional({ type: Date })
+  @Prop({ type: Date })
+  recoveryStateUpdatedAt?: Date;
 
   @ApiProperty({ type: String })
   @Prop({ type: String, required: false })
@@ -190,6 +210,26 @@ export class Case extends Document implements ICase {
   @ApiPropertyOptional({ type: Date })
   @Prop({ type: Date })
   closedAt?: Date;
+
+  @ApiPropertyOptional({ type: Date })
+  @Prop({ type: Date })
+  programmeStartAt?: Date;
+
+  @ApiPropertyOptional({ type: Date })
+  @Prop({ type: Date })
+  lastContactAt?: Date;
+
+  @ApiPropertyOptional({ type: Date })
+  @Prop({ type: Date })
+  identityConfirmedAt?: Date;
+
+  @ApiProperty({ enum: CallOutcome })
+  @Prop({ type: String, enum: CallOutcome })
+  lastOutcome?: CallOutcome;
+
+  @ApiPropertyOptional({ type: Date })
+  @Prop({ type: Date })
+  lastOutcomeAt?: Date;
 
   /**
    * ATTRIBUTES
