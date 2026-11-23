@@ -533,7 +533,7 @@ export class OutcomeService extends OutcomeUtilsService {
       },
     );
 
-    await this.createCallSchedule(callCase, call.day + 1, new Date());
+    await this.createCallSchedule(callCase, call.day + 1, data.callbackDate);
 
     await this.createCallbackTask(
       callCase,
