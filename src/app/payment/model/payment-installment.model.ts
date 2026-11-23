@@ -67,7 +67,7 @@ PaymentInstallmentSchema.index({ caseId: 1 });
 PaymentInstallmentSchema.index({ reference: 1 }, { unique: true, sparse: true });
 PaymentInstallmentSchema.index({ status: 1, dueDate: 1 });
 PaymentInstallmentSchema.index({ generationStatus: 1 });
-PaymentInstallmentSchema.index({ paymentPlanId: 1, instalmentNumber: 1 }, { unique: true });
+PaymentInstallmentSchema.index({ planId: 1, instalmentNumber: 1 }, { unique: true });
 
 PaymentInstallmentSchema.virtual('merchant', {
   ref: 'Merchant',
