@@ -62,7 +62,7 @@ export class PaymentInstallment extends Document implements IPaymentInstallment 
 
 export const PaymentInstallmentSchema = SchemaFactory.createForClass(PaymentInstallment);
 
-PaymentInstallmentSchema.index({ paymentPlanId: 1 });
+PaymentInstallmentSchema.index({ planId: 1 });
 PaymentInstallmentSchema.index({ caseId: 1 });
 PaymentInstallmentSchema.index({ reference: 1 }, { unique: true, sparse: true });
 PaymentInstallmentSchema.index({ status: 1, dueDate: 1 });
