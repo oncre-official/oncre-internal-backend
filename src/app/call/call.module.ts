@@ -18,6 +18,7 @@ import { Call, CallSchema } from './model/call.model';
 import { CallLogRepository } from './repository/call-log.repository';
 import { CallOutcomeRepository } from './repository/call-outcome.repository copy';
 import { CallRepository } from './repository/call.repository';
+import { OutcomeUtilsService } from './service/outcome-utils.service';
 import { OutcomeService } from './service/outcome.service';
 
 @Module({
@@ -37,7 +38,15 @@ import { OutcomeService } from './service/outcome.service';
     MessageModule,
   ],
   controllers: [CallController],
-  providers: [CallRepository, CallService, CallRepository, CallLogRepository, CallOutcomeRepository, OutcomeService],
+  providers: [
+    CallRepository,
+    CallService,
+    CallRepository,
+    CallLogRepository,
+    CallOutcomeRepository,
+    OutcomeService,
+    OutcomeUtilsService,
+  ],
   exports: [CallRepository, CallService, CallRepository, CallLogRepository, CallOutcomeRepository, OutcomeService],
 })
 export class CallModule {}

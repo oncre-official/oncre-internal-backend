@@ -13,11 +13,16 @@ import { UserModule } from '../user/user.module';
 import { CaseController } from './case.controller';
 import { CaseService } from './case.service';
 import { Case, CaseSchema } from './model/case.model';
+import { Dispute, DisputeSchema } from './model/dispute.model';
 import { CaseRepository } from './repository/case.repository';
+import { DisputeRepository } from './repository/dispute.repository';
 
 @Module({
   imports: [
-    MongooseModule.forFeature([{ name: Case.name, schema: CaseSchema }]),
+    MongooseModule.forFeature([
+      { name: Case.name, schema: CaseSchema },
+      { name: Dispute.name, schema: DisputeSchema },
+    ]),
     UserModule,
     RoleModule,
     SharedModule,
@@ -28,7 +33,7 @@ import { CaseRepository } from './repository/case.repository';
     NestjsFormDataModule,
   ],
   controllers: [CaseController],
-  providers: [CaseRepository, CaseService],
-  exports: [CaseService, CaseRepository],
+  providers: [CaseRepository, DisputeRepository, CaseService],
+  exports: [CaseService, DisputeRepository, CaseRepository],
 })
 export class CaseModule {}

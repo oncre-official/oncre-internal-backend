@@ -2,61 +2,84 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 
 import { Call } from '@on/app/call/model/call.model';
 import { CallRepository } from '@on/app/call/repository/call.repository';
-import { IRecoveryEngineConfig, RECOVERY_ENGINES } from '@on/app/case/helper/const';
 import { Case } from '@on/app/case/model/case.model';
 import { CaseRepository } from '@on/app/case/repository/case.repository';
-import { CaseStatus, RecoveryClassification, RecoveryScheduleStatus } from '@on/app/case/types/index.interface';
-import { MerchantType } from '@on/app/merchant/types/index.interface';
+import { DisputeRepository } from '@on/app/case/repository/dispute.repository';
+import { DisputeStatus } from '@on/app/case/types/dispute.interface';
+import { CallOutcome } from '@on/app/case/types/index.interface';
 import { MessageRepository } from '@on/app/message/repository/message.repository';
-import { MessageScheduleStatus, MessageType } from '@on/app/message/types/index.interface';
+import { MessageType } from '@on/app/message/types/index.interface';
+import { PaymentInstallmentRepository } from '@on/app/payment/repository/payment-installment.repository';
+import { PaymentPlanRepository } from '@on/app/payment/repository/payment-plan.repository';
+import { PaymentRepository } from '@on/app/payment/repository/payment.repository';
+import {
+  InstallmentPaymentStatus,
+  PaymentFrequency,
+  PaymentGenerationStatus,
+  PaymentPlanStatus,
+  PaymentStatus,
+} from '@on/app/payment/types/index.interface';
 import { TaskRepository } from '@on/app/task/repository/task.repository';
-import { StaffTaskStatus } from '@on/app/task/types/index.interface';
 
+import { CallLog } from '../model/call-log.model';
+import { CallOutcomeDocument } from '../model/call-outcome.model';
 import { CallOutcomeRepository } from '../repository/call-outcome.repository copy';
-import { CallDisposition, CallScheduleStatus, ConversationOutcome, IHandleOutcome } from '../types/index.interface';
+import { CallDisposition, ConversationOutcome, IHandleOutcome, PaymentType } from '../types/index.interface';
+import {
+  IAlreadyPaid,
+  ICallBackLater,
+  IDebtorDisputes,
+  IPartPaymentAgreed,
+  IPromiseToPay,
+  IRefusedToPay,
+} from '../types/outcome.interface';
 
-const LOCK_MINUTES = 15;
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+import { OutcomeUtilsService } from './outcome-utils.service';
 
-type OutcomeHandler = (call: Call, callCase: Case, data: Record<string, any>) => Promise<void>;
+type OutcomeHandler = (
+  call: Call,
+  callCase: Case,
+  log: CallLog,
+  data: Record<string, any> | any,
+  outcome?: CallOutcomeDocument,
+) => Promise<void>;
 @Injectable()
-export class OutcomeService {
-  private readonly logger = new Logger(OutcomeService.name);
+export class OutcomeService extends OutcomeUtilsService {
+  readonly logger = new Logger(OutcomeService.name);
 
   constructor(
-    private readonly call: CallRepository,
-    private readonly task: TaskRepository,
-    private readonly cases: CaseRepository,
-    private readonly message: MessageRepository,
+    call: CallRepository,
+    task: TaskRepository,
+    cases: CaseRepository,
+    message: MessageRepository,
+    private readonly dispute: DisputeRepository,
+    private readonly payment: PaymentRepository,
+    private readonly plan: PaymentPlanRepository,
     private readonly outcome: CallOutcomeRepository,
-  ) {}
+    private readonly installment: PaymentInstallmentRepository,
+  ) {
+    super(call, task, cases, message);
+  }
 
   async handleOutcome(payload: IHandleOutcome): Promise<void> {
     const { call, log, disposition, outcome, payload: data, case: callCase } = payload;
 
-    switch (disposition) {
-      case CallDisposition.WRONG_NUMBER:
-        await this.pauseEngine(call, 'Invalid Number');
-        return;
+    if (!callCase) throw new NotFoundException(`Case not found for call ${String(call._id)}`);
+    if (!log) throw new BadRequestException('Call log is required.');
 
-      case CallDisposition.NO_ANSWER:
-        await this.reschedule(callCase, call.day);
-        return;
+    await this.updateCaseContactDetails(callCase, log);
+    await this.handleDisposition(call, callCase, log, disposition);
 
-      case CallDisposition.SWITCHED_OFF:
-        await this.handleSwitchedOff(call, callCase, payload);
-        return;
+    if (disposition !== CallDisposition.ANSWERED) return;
 
-      case CallDisposition.ANSWERED:
-        break;
+    const conversationOutcome = outcome ?? ConversationOutcome.ENGAGED_NO_AGREEMENT;
+    const outcomeData = data ?? { reason: log.reasonNothingAgreed ?? '' };
+    if (conversationOutcome !== ConversationOutcome.ENGAGED_NO_AGREEMENT && !data)
+      throw new BadRequestException('Outcome details are required.');
 
-      default:
-        throw new BadRequestException(`Unsupported call disposition: ${String(disposition)}`);
-    }
+    this.validateOutcome(conversationOutcome, outcomeData);
 
-    if (!callCase) throw new NotFoundException(`Case not found for call ${String(call?._id)}`);
-
-    await this.outcome.create({
+    const record = await this.outcome.create({
       callId: call._id,
       callLogId: log._id,
       caseId: call.caseId,
@@ -64,109 +87,27 @@ export class OutcomeService {
       customerId: call.customerId,
       agentId: log.agentId,
       outcome,
-      data,
-      processed: true,
-      processedAt: new Date(),
+      data: outcomeData,
+      processed: false,
     });
 
-    const handler = this.outcomeHandlers[outcome];
-    if (!handler) throw new Error(`No handler for outcome: ${outcome}`);
+    if (conversationOutcome === ConversationOutcome.ENGAGED_NO_AGREEMENT)
+      await this.handleNoAgreement(call, callCase, log);
+    else {
+      const handler = this.outcomeHandlers[conversationOutcome];
+      if (!handler) throw new BadRequestException(`Unsupported conversation outcome: ${conversationOutcome}`);
 
-    await handler(call, callCase, data ?? {});
+      await handler(call, callCase, log, outcomeData ?? {}, record ?? {});
+    }
 
-    this.logger.log('Outcome handled successfully');
-  }
+    const recoveryState = this.recoveryState(conversationOutcome, outcomeData);
 
-  /**
-   * PUBLIC  UTILITY METHOD
-   */
-
-  public async createCallSchedule(recoveryCase: any, day: number, baseDate: Date): Promise<void> {
-    const scheduledFor = this.getScheduledDate(baseDate, day);
-
-    await this.call.findOneAndCreate(
-      { caseId: recoveryCase._id, day },
-      {
-        caseId: recoveryCase._id,
-        engine: recoveryCase.classification,
-        merchantId: recoveryCase.merchantId,
-        customerId: recoveryCase.customerId,
-        day,
-        scheduledAt: new Date(),
-        scheduledFor,
-        status: CallScheduleStatus.PENDING,
-        attempts: 0,
-        meta: { classification: recoveryCase.classification },
-      },
-    );
-  }
-
-  public async createMessageSchedule(
-    recoveryCase: any,
-    day: number,
-    baseDate: Date,
-    type = MessageType.RECOVERY,
-  ): Promise<void> {
-    const scheduledFor = this.getScheduledDate(baseDate, day);
-
-    await this.message.findOneAndCreate(
-      { caseId: recoveryCase._id, day, type },
-      {
-        caseId: recoveryCase._id,
-        merchantId: recoveryCase.merchantId,
-        customerId: recoveryCase.customerId,
-        day,
-        scheduledAt: new Date(),
-        scheduledFor,
-        type,
-        status: MessageScheduleStatus.PENDING,
-        attempts: 0,
-        meta: {
-          classification: recoveryCase.classification,
-        },
-      },
+    await this.outcome.findOneAndUpdate(
+      { _id: record._id },
+      { $set: { recoveryState, processed: true, processedAt: new Date() } },
     );
 
-    const theCase = await this.cases.findById(recoveryCase._id, { populate: [{ path: 'merchant' }] });
-
-    if (day === 1 && theCase.merchant.type === MerchantType.STANDARD)
-      await this.createMessageSchedule(recoveryCase, day, baseDate, MessageType.ACTIVATION);
-  }
-
-  public async createTaskSchedule(
-    recoveryCase: any,
-    task: IRecoveryEngineConfig['tasks'][number],
-    baseDate: Date,
-  ): Promise<void> {
-    const scheduledFor = this.getScheduledDate(baseDate, task.day);
-
-    await this.task.findOneAndCreate(
-      { caseId: recoveryCase._id, day: task.day },
-      {
-        caseId: recoveryCase._id,
-        merchantId: recoveryCase.merchantId,
-        customerId: recoveryCase.customerId,
-        assignedTo: recoveryCase.agentId ?? undefined,
-        supervisorId: recoveryCase.supervisorId ?? undefined,
-        title: task.title,
-        description: task.description,
-        priority: task.priority,
-        day: task.day,
-        scheduledAt: new Date(),
-        scheduledFor,
-        status: StaffTaskStatus.PENDING,
-        attempts: 0,
-        meta: {
-          classification: recoveryCase.classification,
-          caseReference: recoveryCase.caseId,
-          activityType: 'RECOVERY_FOLLOW_UP',
-        },
-      },
-    );
-  }
-
-  public getRecoveryConfig(classification: RecoveryClassification): IRecoveryEngineConfig | null {
-    return RECOVERY_ENGINES[classification] ?? null;
+    this.logger.log(`Handled ${conversationOutcome} for case ${callCase.caseId}`);
   }
 
   /**
@@ -174,289 +115,551 @@ export class OutcomeService {
    */
 
   private readonly outcomeHandlers: Record<ConversationOutcome, OutcomeHandler> = {
-    [ConversationOutcome.PROMISE_TO_PAY]: async (call, callCase, data) => {
-      await this.handlePromiseToPay(call, callCase, data);
+    [ConversationOutcome.PROMISE_TO_PAY]: async (call, callCase, log, data) => {
+      await this.handlePromiseToPay(call, callCase, log, data);
     },
 
-    [ConversationOutcome.PART_PAYMENT_AGREED]: async (call, callCase, data) => {
-      await this.handlePaymentPlan(call, callCase, data);
+    [ConversationOutcome.PART_PAYMENT_AGREED]: async (call, callCase, log, data, outcome) => {
+      await this.handlePartPaymentAgreed(call, callCase, log, data, outcome);
     },
 
-    [ConversationOutcome.ALREADY_PAID]: async (call, callCase, data) => {
-      await this.handleAlreadyPaid(call, callCase, data);
+    [ConversationOutcome.ALREADY_PAID]: async (call, callCase, log, data, outcome) => {
+      await this.handleAlreadyPaid(call, callCase, log, data, outcome);
     },
 
-    [ConversationOutcome.CALL_BACK_LATER]: async (call, callCase, data) => {
-      await this.handleCallBackLater(call, callCase, data);
+    [ConversationOutcome.CALL_BACK_LATER]: async (call, callCase, log, data) => {
+      await this.handleCallBackLater(call, callCase, log, data);
     },
 
-    [ConversationOutcome.REFUSED_TO_PAY]: async (call, callCase, data) => {
-      await this.handleRefusedToPay(call, callCase, data);
+    [ConversationOutcome.REFUSED_TO_PAY]: async (call, callCase, log, data, outcome) => {
+      await this.handleRefusedToPay(call, callCase, log, data, outcome);
     },
 
-    [ConversationOutcome.DEBTOR_DISPUTES]: async (call, callCase, data) => {
-      await this.handleDebtorDisputes(call, callCase, data);
+    [ConversationOutcome.DEBTOR_DISPUTES]: async (call, callCase, log, data, outcome) => {
+      await this.handleDebtorDisputes(call, callCase, log, data, outcome);
     },
 
-    [ConversationOutcome.ENGAGED_NO_AGREEMENT]: async (call, callCase, data) => {
-      await this.handleDebtorDisputes(call, callCase, data);
+    [ConversationOutcome.ENGAGED_NO_AGREEMENT]: async (call, callCase, log) => {
+      await this.handleNoAgreement(call, callCase, log);
     },
   };
 
   /**
-   * PRIVATE UTILITY METHOD
+   * DISPOSITION HANDLING
    */
 
-  private async reschedule(callCase: Case, currentDay: number): Promise<void> {
+  private async handleDisposition(
+    call: Call,
+    callCase: Case,
+    log: CallLog,
+    disposition: CallDisposition,
+  ): Promise<void> {
+    switch (disposition) {
+      case CallDisposition.ANSWERED:
+        await this.handleAnswered(callCase, log);
+        break;
+
+      case CallDisposition.NO_ANSWER:
+        await this.handleNoAnswer(call, callCase);
+        break;
+
+      case CallDisposition.SWITCHED_OFF:
+        await this.handleSwitchedOff(call, callCase, log);
+        break;
+
+      case CallDisposition.WRONG_NUMBER:
+        await this.handleWrongNumber(call, callCase, log);
+        break;
+
+      default:
+        throw new BadRequestException(`Unsupported call disposition: ${String(disposition)}`);
+    }
+  }
+
+  private async handleAnswered(callCase: Case, log: CallLog): Promise<void> {
+    const update: any = {
+      lastContactAt: log.attemptedAt ?? new Date(),
+    };
+
+    if (log.identityConfirmed) {
+      update.identityConfirmedAt = log.attemptedAt ?? new Date();
+    }
+
+    await this.cases.findOneAndUpdate({ _id: callCase._id }, { $set: update });
+  }
+
+  private async handleNoAnswer(call: Call, callCase: Case): Promise<void> {
     if (this.isCaseInactive(callCase)) return;
 
-    const config = this.getRecoveryConfig(callCase.classification);
-    if (!config) throw new BadRequestException('Recovery configuration not found');
+    await this.updateRecoveryState(callCase, 'UNREACHABLE');
 
-    const now = new Date();
-    const lockUntil = new Date(now.getTime() + LOCK_MINUTES * 60 * 1000);
+    await this.reschedule(callCase, call.day);
+  }
 
-    const claimedCase: any = await this.cases.findOneAndUpdate(
-      {
-        _id: callCase._id,
-        status: { $nin: [CaseStatus.PAID_IN_FULL_CLOSED] },
-        paused: { $ne: true },
-        hold: { $ne: true },
-        $or: [
-          { 'schedule.lockUntil': { $exists: false } },
-          { 'schedule.lockUntil': null },
-          { 'schedule.lockUntil': { $lte: now } },
-        ],
-      },
+  private async handleSwitchedOff(call: Call, callCase: Case, log: CallLog): Promise<void> {
+    if (this.isCaseInactive(callCase)) return;
+
+    await this.updateRecoveryState(callCase, 'CHANNEL_UNREACHABLE');
+
+    const details = log.switchedOffDetails ?? {};
+
+    if (details.betterTimeToCall) {
+      await this.createCallbackTask(
+        callCase,
+        details.betterTimeToCall,
+        details.alternateNumber,
+        'Follow up because the debtor phone was switched off.',
+      );
+    }
+
+    await this.reschedule(callCase, call.day);
+  }
+
+  private async handleWrongNumber(call: Call, callCase: Case, log: CallLog): Promise<void> {
+    const details = log.wrongNumberDetails;
+
+    if (!details) {
+      throw new BadRequestException('Wrong number details are required.');
+    }
+
+    await this.updateRecoveryState(callCase, 'CONTACT_UNVERIFIED');
+
+    await this.cases.findOneAndUpdate(
+      { _id: callCase._id },
       {
         $set: {
-          'schedule.lockedAt': now,
-          'schedule.lockUntil': lockUntil,
-          'schedule.status': RecoveryScheduleStatus.PROCESSING,
+          paused: true,
+          pauseReason: 'Invalid or incorrect contact number',
+          pausedAt: new Date(),
+          lastOutcome: CallOutcome.WRONG_NUMBER,
+          lastOutcomeAt: new Date(),
+          'flags.contactUnverified': true,
+          'flags.numberReviewRequired': true,
         },
-        $inc: { 'schedule.attempts': 1 },
       },
     );
 
-    if (!claimedCase) {
-      this.logger.warn(`Progression skipped; case ${callCase.caseId} is locked`);
-      return;
-    }
-
-    try {
-      const baseDate = claimedCase.activatedAt ?? claimedCase.createdAt ?? new Date(Date.now() - SEVEN_DAYS_MS);
-
-      const nextCallDay = this.getNextDay(config.calls ?? [], currentDay);
-      const nextMessageDay = this.getNextDay(config.messages ?? [], currentDay);
-
-      const nextTask = (config.tasks ?? []).filter((item) => item.day > currentDay).sort((a, b) => a.day - b.day)[0];
-
-      if (nextCallDay !== null) await this.createCallSchedule(claimedCase, nextCallDay, baseDate);
-      if (nextMessageDay !== null) await this.createMessageSchedule(claimedCase, nextMessageDay, baseDate);
-      if (nextTask) await this.createTaskSchedule(claimedCase, nextTask, baseDate);
-
-      const [callTotal, messageTotal, taskTotal] = await Promise.all([
-        this.call.count({ caseId: claimedCase._id }),
-        this.message.count({ caseId: claimedCase._id }),
-        this.task.count({ caseId: claimedCase._id }),
-      ]);
-
-      const updated = await this.cases.findOneAndUpdate(
-        { _id: claimedCase._id, 'schedule.lockUntil': lockUntil },
-        {
-          $set: {
-            'schedule.call.total': callTotal,
-            'schedule.messaging.total': messageTotal,
-            'schedule.task.total': taskTotal,
-            'schedule.lastAttemptAt': new Date(),
-            'schedule.status': RecoveryScheduleStatus.PARTIALLY_SCHEDULED,
-          },
-          $unset: {
-            'schedule.lockedAt': 1,
-            'schedule.lockUntil': 1,
-            'schedule.lastError': 1,
-          },
-        },
-      );
-
-      if (!updated) throw new BadRequestException('Could not finalize recovery progression');
-
-      this.logger.log(
-        `Progressed ${claimedCase.caseId} after Day ${currentDay}. ` +
-          `Next call: ${nextCallDay ?? 'none'}, ` +
-          `next message: ${nextMessageDay ?? 'none'}, ` +
-          `next task: ${nextTask?.day ?? 'none'}`,
-      );
-    } catch (error: any) {
-      await this.cases.findOneAndUpdate(
-        { _id: claimedCase._id, 'schedule.lockUntil': lockUntil },
-        {
-          $set: {
-            'schedule.status': RecoveryScheduleStatus.FAILED,
-            'schedule.lastError': error.message,
-            'schedule.lastAttemptAt': new Date(),
-          },
-          $unset: {
-            'schedule.lockedAt': 1,
-            'schedule.lockUntil': 1,
-          },
-        },
-      );
-
-      throw error;
-    }
-  }
-
-  private async pauseEngine(call: Call, reason: string) {
-    if (!call.case) await call.populate('case');
-    if (!call.case) throw new NotFoundException(`Case not found for call ${String(call._id)}`);
-
-    await call.case.updateOne({
-      is_paused: true,
-      pause_reason: reason,
+    await this.createTask({
+      callCase,
+      title: 'Review incorrect debtor contact',
+      description:
+        'The agent reported that the phone number does not belong to the debtor. Verify the debtor contact details before further recovery activity.',
+      scheduledFor: new Date(),
+      priority: 'high',
+      activityType: 'WRONG_NUMBER_REVIEW',
+      meta: {
+        respondent: details.respondent,
+        knowsDebtor: details.knowsDebtor,
+        offeredNumber: details.offeredNumber,
+        callId: call._id,
+        callLogId: log._id,
+      },
     });
-  }
 
-  private async handleSwitchedOff(call: Call, callCase: Case, payload: Record<string, any>): Promise<void> {
-    await this.cases.findById(call.caseId);
-
-    this.logger.log(`Phone switched off for case ${callCase.caseId}`);
-
-    console.log(payload);
-
-    // This is different from NO_ANSWER.
-    // The flow calls for a neutral callback SMS without debt details.
-    // Add that message action when implementing the messaging rules.
-  }
-
-  private async handlePromiseToPay(call: Call, callCase: Case, payload: Record<string, any>): Promise<void> {
-    this.logger.log(`Promise to pay recorded for case ${callCase.caseId}`);
-
-    await this.cases.findById(call.caseId);
-
-    console.log(payload);
-
-    // data contains:
-    // promisedDate
-    // promisedAmount
-    // paymentType
-    // paymentRoute (optional)
-
-    // Next: create the promise record and set the case recovery state
-    // to PROMISE_PENDING.
-  }
-
-  private async handlePaymentPlan(call: Call, callCase: Case, payload: Record<string, any>): Promise<void> {
-    this.logger.log(`Payment plan recorded for case ${callCase.caseId}`);
-
-    await this.cases.findById(call.caseId);
-
-    console.log(payload);
-
-    // data contains:
-    // numberOfInstalments
-    // amountPerInstalment
-    // frequency
-    // firstDueDate
-
-    // Next: create the pending payment plan.
-    // The plan must remain pending until institution approval
-    // and debtor acceptance.
-  }
-
-  private async handleAlreadyPaid(call: Call, callCase: Case, payload: Record<string, any>): Promise<void> {
-    this.logger.log(`Already paid reported for case ${callCase.caseId}`);
-
-    await this.cases.findById(call.caseId);
-
-    console.log(payload);
-
-    // data contains:
-    // paymentDate
-    // amount
-    // channel
-    // reference (optional)
-    // proofAvailable
-    // proofSubmissionMethod (when applicable)
-
-    // Next: open reconciliation and request/record payment proof.
-  }
-
-  private async handleCallBackLater(call: Call, callCase: Case, payload: Record<string, any>): Promise<void> {
-    this.logger.log(`Callback requested for case ${callCase.caseId}`);
-
-    await this.cases.findById(call.caseId);
-
-    console.log(payload);
-
-    // data contains:
-    // callbackDate
-    // timeWindow
-    // specificTime (when applicable)
-    // preferredNumber (optional)
-
-    // Next: create a callback task and suppress automated calls
-    // until the callback window has passed.
-  }
-
-  private async handleRefusedToPay(call: Call, callCase: Case, payload: Record<string, any>): Promise<void> {
-    this.logger.log(`Refusal to pay recorded for case ${callCase.caseId}`);
-
-    await this.cases.findById(call.caseId);
-
-    console.log(payload);
-
-    // data contains:
-    // reason
-    // isDispute
-
-    // If the reason is a dispute, the request should have been routed
-    // to DEBTOR_DISPUTES before it gets here.
-    // If the debtor can afford a smaller amount, it should have been
-    // routed to PART_PAYMENT_AGREED.
-    // This handler is for a genuine refusal to pay.
-  }
-
-  private async handleDebtorDisputes(call: Call, callCase: Case, payload: Record<string, any>): Promise<void> {
-    this.logger.log(`Debt dispute recorded for case ${callCase.caseId}`);
-
-    await this.cases.findById(call.caseId);
-
-    console.log(payload);
-
-    // data contains:
-    // disputedPart
-    // disputedAmount (when applicable)
-    // reason
-    // supportingDocuments
-    // proofSubmissionMethod (when applicable)
-    // statement
-
-    // Next: open the dispute and pause recovery pending review.
+    this.logger.warn(`Wrong number reported for case ${callCase.caseId}. Automatic recovery paused.`);
   }
 
   /**
-   * PRIVATE HELPER METHOD
+   *  HANDLE OUTCOME
    */
 
-  private getNextDay(days: number[], currentDay: number): number | null {
-    const nextDay = [...new Set(days)].filter((day) => day > currentDay).sort((a, b) => a - b)[0];
+  private async handleNoAgreement(call: Call, callCase: Case, log: CallLog): Promise<void> {
+    await this.updateRecoveryState(callCase, 'ENGAGED_NO_AGREEMENT');
 
-    return nextDay ?? null;
+    await this.cases.findOneAndUpdate(
+      { _id: callCase._id },
+      { $set: { lastOutcome: 'ENGAGED_NO_AGREEMENT', lastOutcomeAt: new Date() } },
+    );
+
+    await this.createTask({
+      callCase,
+      title: 'Follow up on debtor with no agreement',
+      description: log.reasonNothingAgreed || 'Debtor was reached but no payment agreement was reached.',
+      scheduledFor: this.addDays(new Date(), 4),
+      priority: 'medium',
+      activityType: 'NO_AGREEMENT_FOLLOW_UP',
+      meta: {
+        callId: call._id,
+        callLogId: log._id,
+      },
+    });
+
+    await this.createTask({
+      callCase,
+      title: 'Review recovery case',
+      description: 'Review the debtor engagement and determine the next recovery action.',
+      scheduledFor: this.addDays(new Date(), 24),
+      priority: 'medium',
+      activityType: 'RECOVERY_REVIEW',
+      meta: { callId: call._id, callLogId: log._id },
+    });
+
+    await this.createMessageSchedule(callCase, call.day + 1, new Date(), MessageType.RECOVERY);
   }
 
-  private isCaseInactive(callCase: any): boolean {
-    return callCase.paused === true || callCase.hold === true || callCase.status === CaseStatus.PAID_IN_FULL_CLOSED;
+  private async handlePromiseToPay(call: Call, callCase: Case, log: CallLog, data: IPromiseToPay): Promise<void> {
+    if (data.promisedAmount <= 0) throw new BadRequestException('Promised amount must be greater than zero.');
+    if (data.promisedDate <= new Date()) throw new BadRequestException('Promised payment date must be in the future.');
+    if (data.promisedAmount > callCase.outstandingBalance) {
+      throw new BadRequestException('Promised amount cannot exceed the outstanding balance.');
+    }
+    if (data.paymentType === 'instalments')
+      throw new BadRequestException('Use Part Payment Agreed for an instalment arrangement.');
+
+    await this.updateRecoveryState(callCase, 'PROMISE_PENDING');
+
+    await this.cases.findOneAndUpdate(
+      { _id: callCase._id },
+      {
+        $set: {
+          hold: true,
+          holdUntil: data.promisedDate,
+          nextAction: 'Verify promised payment',
+          nextActionAt: data.promisedDate,
+          lastOutcome: CallOutcome.PROMISE_TO_PAY,
+          lastOutcomeAt: new Date(),
+        },
+      },
+    );
+
+    await this.createTask({
+      callCase,
+      title: 'Verify promise to pay',
+      description: `Confirm payment of ${data.promisedAmount} on the promised date.`,
+      scheduledFor: data.promisedDate,
+      priority: 'high',
+      activityType: 'PROMISE_TO_PAY_CHECK',
+      meta: {
+        promisedAmount: data.promisedAmount,
+        promisedDate: data.promisedDate,
+        paymentType: data.paymentType,
+        paymentRoute: data.paymentRoute,
+        callId: call._id,
+        callLogId: log._id,
+      },
+    });
+
+    await this.createMessageSchedule(callCase, call.day + 1, new Date(), MessageType.RECOVERY);
   }
 
-  private getScheduledDate(baseDate: Date, day: number): Date {
-    if (day <= 1) return new Date(baseDate);
+  private async handlePartPaymentAgreed(
+    call: Call,
+    callCase: Case,
+    log: CallLog,
+    data: IPartPaymentAgreed,
+    outcome: CallOutcomeDocument | any,
+  ): Promise<void> {
+    if (data.numberOfInstalments <= 0 || data.amountPerInstalment <= 0 || data.totalAmount <= 0)
+      throw new BadRequestException('Invalid payment plan amounts or instalment count.');
+    if (data.firstDueDate <= new Date()) throw new BadRequestException('First instalment date must be in the future.');
 
-    const scheduledFor = new Date(baseDate.getTime() + 60 * 60 * 1000);
+    const calculatedTotal = data.numberOfInstalments * data.amountPerInstalment;
+    if (Math.abs(calculatedTotal - data.totalAmount) > 0.01)
+      throw new BadRequestException('Total amount must equal the sum of the instalments.');
 
-    scheduledFor.setUTCDate(scheduledFor.getUTCDate() + day - 1);
-    scheduledFor.setUTCHours(7, 0, 0, 0);
+    if (data.totalAmount > callCase.outstandingBalance)
+      throw new BadRequestException('Payment plan cannot exceed the outstanding balance.');
 
-    return scheduledFor;
+    const frequency = this.mapPaymentFrequency(data.frequency);
+    if (frequency === PaymentFrequency.CUSTOM)
+      throw new BadRequestException('Custom require individual instalment dates.');
+
+    const plan = await this.plan.create({
+      caseId: callCase._id,
+      outcomeId: outcome._id,
+      merchantId: callCase.merchantId,
+      customerId: callCase.customerId,
+      numberOfInstalments: data.numberOfInstalments,
+      amountPerInstalment: data.amountPerInstalment,
+      totalAmount: data.totalAmount,
+      frequency,
+      status: PaymentPlanStatus.PENDING,
+      firstDueDate: data.firstDueDate,
+      meta: {
+        balanceDifference: data.balanceDifference,
+        callId: call._id,
+        callLogId: log._id,
+      },
+    });
+
+    const installmentRecords = Array.from({ length: data.numberOfInstalments }, (_, index) => ({
+      planId: plan._id,
+      caseId: callCase._id,
+      instalmentNumber: index + 1,
+      amount: data.amountPerInstalment,
+      dueDate: this.getInstallmentDate(new Date(data.firstDueDate), index, frequency),
+      status: InstallmentPaymentStatus.PENDING,
+      generationStatus: PaymentGenerationStatus.NOT_GENERATED,
+      paymentUrl: '',
+      reference: '',
+    }));
+
+    await this.installment.createMany(installmentRecords);
+    await this.outcome.findOneAndUpdate({ _id: outcome._id }, { $set: { refModel: 'PaymentPlan', refId: plan._id } });
+
+    await this.updateRecoveryState(callCase, 'PLAN_PENDING');
+
+    await this.cases.findOneAndUpdate(
+      { _id: callCase._id },
+      {
+        $set: {
+          hold: true,
+          nextAction: 'Await payment plan approval',
+          nextActionAt: new Date(),
+          lastOutcome: CallOutcome.PART_PAYMENT_AGREED,
+          lastOutcomeAt: new Date(),
+        },
+      },
+    );
+
+    await this.createTask({
+      callCase,
+      title: 'Review proposed payment plan',
+      description: 'Review and approve or reject the payment arrangement agreed with the debtor.',
+      scheduledFor: new Date(),
+      priority: 'high',
+      activityType: 'PAYMENT_PLAN_APPROVAL',
+      meta: {
+        planId: plan._id,
+        outcomeId: outcome._id,
+        numberOfInstalments: data.numberOfInstalments,
+        amountPerInstalment: data.amountPerInstalment,
+        totalAmount: data.totalAmount,
+        frequency,
+        firstDueDate: data.firstDueDate,
+        balanceDifference: data.balanceDifference,
+        callId: call._id,
+        callLogId: log._id,
+      },
+    });
+  }
+
+  private async handleAlreadyPaid(
+    call: Call,
+    callCase: Case,
+    log: CallLog,
+    data: IAlreadyPaid,
+    outcome: CallOutcomeDocument | any,
+  ): Promise<void> {
+    if (data.amount <= 0) throw new BadRequestException('Payment amount must be greater than zero.');
+    if (data.paymentDate > new Date()) throw new BadRequestException('Payment date cannot be in the future.');
+
+    const payment = await this.payment.create({
+      merchantId: callCase.merchantId,
+      customerId: callCase.customerId,
+      caseId: callCase._id,
+      type: PaymentType.SINGLE,
+      amount: data.amount,
+      amountPaid: 0,
+      status: PaymentStatus.FLAGGED,
+      receiptUrl: '',
+      reference: data.reference ?? '',
+      provider: data.channel,
+      paymentUrl: '',
+    });
+
+    await this.outcome.findOneAndUpdate(
+      { _id: outcome._id },
+      {
+        $set: {
+          meta: {
+            paymentId: payment._id,
+            reconciliationStatus: 'pending',
+            reportedPaymentDate: data.paymentDate,
+            proofAvailable: data.proofAvailable,
+            proofSubmissionMethod: data.proofSubmissionMethod,
+          },
+        },
+      },
+    );
+
+    await this.updateRecoveryState(callCase, 'RECONCILIATION_OPEN');
+
+    await this.cases.findOneAndUpdate(
+      { _id: callCase._id },
+      {
+        $set: {
+          hold: true,
+          nextAction: 'Verify reported payment',
+          nextActionAt: new Date(),
+          lastOutcome: CallOutcome.ALREADY_PAID,
+          lastOutcomeAt: new Date(),
+        },
+      },
+    );
+
+    await this.createTask({
+      callCase,
+      title: 'Verify reported payment',
+      description:
+        'The debtor claims payment has already been made. Reconcile the reported payment against the institution payment records.',
+      scheduledFor: new Date(),
+      priority: 'high',
+      activityType: 'PAYMENT_RECONCILIATION',
+      meta: {
+        paymentId: payment._id,
+        outcomeId: outcome._id,
+        paymentDate: data.paymentDate,
+        amount: data.amount,
+        channel: data.channel,
+        reference: data.reference,
+        proofAvailable: data.proofAvailable,
+        proofSubmissionMethod: data.proofSubmissionMethod,
+        callId: call._id,
+        callLogId: log._id,
+      },
+    });
+  }
+
+  private async handleCallBackLater(call: Call, callCase: Case, log: CallLog, data: ICallBackLater): Promise<void> {
+    if (data.callbackDate <= new Date()) {
+      throw new BadRequestException('Callback date must be in the future.');
+    }
+
+    await this.updateRecoveryState(callCase, 'CALLBACK_OPEN');
+
+    await this.cases.findOneAndUpdate(
+      { _id: callCase._id },
+      {
+        $set: {
+          hold: true,
+          holdUntil: data.callbackDate,
+          nextAction: 'Call debtor back',
+          nextActionAt: data.callbackDate,
+          lastOutcome: CallOutcome.CALL_BACK_LATER,
+          lastOutcomeAt: new Date(),
+        },
+      },
+    );
+
+    await this.createCallSchedule(callCase, call.day + 1, new Date());
+
+    await this.createCallbackTask(
+      callCase,
+      data.callbackDate,
+      data.preferredNumber,
+      `Call debtor back during ${data.timeWindow}${data.specificTime ? ` at ${data.specificTime}` : ''}.`,
+      {
+        callId: call._id,
+        callLogId: log._id,
+        timeWindow: data.timeWindow,
+        specificTime: data.specificTime,
+      },
+    );
+  }
+
+  private async handleRefusedToPay(
+    call: Call,
+    callCase: Case,
+    log: CallLog,
+    data: IRefusedToPay,
+    outcome: CallOutcomeDocument | any,
+  ): Promise<void> {
+    if (!data.reason) throw new BadRequestException('A refusal reason is required.');
+
+    if (data.isDispute) {
+      await this.handleDebtorDisputes(
+        call,
+        callCase,
+        log,
+        { disputedAmount: callCase.outstandingBalance, reason: data.reason },
+        outcome,
+      );
+
+      return;
+    }
+
+    await this.updateRecoveryState(callCase, 'REFUSED_TO_PAY');
+    await this.cases.findOneAndUpdate(
+      { _id: callCase._id },
+      { $set: { lastOutcome: CallOutcome.REFUSED_TO_PAY, lastOutcomeAt: new Date() } },
+    );
+
+    await this.createTask({
+      callCase,
+      title: 'Review refusal to pay',
+      description: data.reason,
+      scheduledFor: this.addDays(new Date(), 1),
+      priority: 'high',
+      activityType: 'REFUSAL_REVIEW',
+      meta: {
+        outcomeId: outcome._id,
+        canPaySmallerAmount: data.canPaySmallerAmount,
+        callId: call._id,
+        callLogId: log._id,
+      },
+    });
+
+    if (data.canPaySmallerAmount) {
+      await this.createTask({
+        callCase,
+        title: 'Agree revised payment arrangement',
+        description:
+          'The debtor indicated that a smaller amount may be possible. Contact the debtor to agree on specific instalment terms.',
+        scheduledFor: this.addDays(new Date(), 1),
+        priority: 'high',
+        activityType: 'REVISED_PAYMENT_ARRANGEMENT',
+        meta: { outcomeId: outcome._id, callId: call._id, callLogId: log._id },
+      });
+    }
+  }
+
+  private async handleDebtorDisputes(
+    call: Call,
+    callCase: Case,
+    log: CallLog,
+    data: IDebtorDisputes,
+    outcome: CallOutcomeDocument | any,
+  ): Promise<void> {
+    if (data.disputedAmount <= 0) throw new BadRequestException('Disputed amount must be greater than zero.');
+    if (!data.reason) throw new BadRequestException('A dispute reason is required.');
+
+    const dispute = await this.dispute.create({
+      caseId: callCase._id,
+      callId: call._id,
+      merchantId: callCase.merchantId,
+      customerId: callCase.customerId,
+      outcomeId: outcome._id,
+      note: data.reason,
+      status: DisputeStatus.OPEN,
+    });
+
+    await this.updateRecoveryState(callCase, 'DISPUTE_OPEN');
+
+    await this.outcome.findOneAndUpdate({ _id: outcome._id }, { $set: { refModel: 'Dispute', refId: dispute._id } });
+
+    await this.cases.findOneAndUpdate(
+      { _id: callCase._id },
+      {
+        $set: {
+          hold: true,
+          paused: true,
+          pauseReason: 'Debtor dispute under review',
+          pausedAt: new Date(),
+          nextAction: 'Review debtor dispute',
+          nextActionAt: new Date(),
+          lastOutcome: CallOutcome.DEBTOR_DISPUTES,
+          lastOutcomeAt: new Date(),
+        },
+      },
+    );
+
+    await this.createTask({
+      callCase,
+      title: 'Review debtor dispute',
+      description: data.reason,
+      scheduledFor: new Date(),
+      priority: 'high',
+      activityType: 'DEBTOR_DISPUTE_REVIEW',
+      meta: {
+        disputeId: dispute._id,
+        outcomeId: outcome._id,
+        disputedAmount: data.disputedAmount,
+        supportingDocuments: data.supportingDocuments,
+        debtorStatement: data.debtorStatement,
+        callId: call._id,
+        callLogId: log._id,
+      },
+    });
   }
 }
