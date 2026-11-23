@@ -6,7 +6,7 @@ import { ServiceResponse } from '@on/utils/types';
 import { User } from '../user/model/user.model';
 
 import { LogCallDto } from './dto/log.dto';
-import { QueryCallDto } from './dto/query.dto';
+import { QueryCallDto, QueryCallLogDto } from './dto/query.dto';
 import { CallLog } from './model/call-log.model';
 import { CallLogRepository } from './repository/call-log.repository';
 import { CallRepository } from './repository/call.repository';
@@ -37,6 +37,31 @@ export class CallService {
         this.call.findAndCount(query, {
           aggregate: { skip, limit },
           populate: [{ path: 'case' }],
+          sort: { createdAt: -1 },
+        }),
+    };
+
+    const data = search ? await strategies.search() : await strategies.normal();
+
+    return { data, message: 'calls successfully fetched' };
+  }
+
+  async findLog(query: QueryCallLogDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
+    const { search } = query;
+
+    const joinQuery = joinSearchQuery({
+      search,
+      fields: [],
+      query,
+      joins: [],
+    });
+
+    const strategies = {
+      search: () => this.callLog.aggregateAndCount(joinQuery, { aggregate: { skip, limit } }),
+      normal: () =>
+        this.callLog.findAndCount(query, {
+          aggregate: { skip, limit },
+          populate: [{ path: 'outcome' }],
           sort: { createdAt: -1 },
         }),
     };

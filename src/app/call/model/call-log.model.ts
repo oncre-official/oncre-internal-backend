@@ -9,6 +9,7 @@ import { Customer } from '@on/app/customer/model/customer.model';
 import { CallDisposition } from '../types/index.interface';
 import { ICallLog } from '../types/log.interface';
 
+import { CallOutcome } from './call-outcome.model';
 import { Call } from './call.model';
 
 import type { ISwitchedOffDetails, IWrongNumberDetails } from '../types/log.interface';
@@ -88,6 +89,9 @@ export class CallLog extends Document implements ICallLog {
 
   @ApiHideProperty()
   customer: Customer;
+
+  @ApiHideProperty()
+  outcome: CallOutcome;
 }
 
 export const CallLogSchema = SchemaFactory.createForClass(CallLog);
@@ -107,6 +111,13 @@ CallLogSchema.virtual('customer', {
   ref: 'Customer',
   localField: 'customerId',
   foreignField: '_id',
+  justOne: true,
+});
+
+CallLogSchema.virtual('outcome', {
+  ref: 'CallOutcome',
+  localField: '_id',
+  foreignField: 'callLogId',
   justOne: true,
 });
 

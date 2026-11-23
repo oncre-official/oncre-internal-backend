@@ -29,7 +29,7 @@ import {
   PromiseToPayOutcomeDto,
   RefusedToPayOutcomeDto,
 } from './dto/outcome.dto';
-import { QueryCallDto } from './dto/query.dto';
+import { QueryCallDto, QueryCallLogDto } from './dto/query.dto';
 import { Call } from './model/call.model';
 
 import type { Response, Request } from 'express';
@@ -64,6 +64,29 @@ export class CallController {
       const filter = requestFilter(query, { convertToRegex: false });
 
       const response = await this.callService.find(filter, skip, limit);
+
+      return JsonResponse(res, response);
+    } catch (error) {
+      return ErrorResponse(res, error, req);
+    }
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Get call logs',
+    description: 'Allows users get call Logs',
+  })
+  @ApiOkResponse({ description: 'Get call Logs successful ', type: [Call] })
+  @Roles('admin', 'super-admin', 'recovery-admin', 'recovery-officer')
+  @UseGuards(JwtAuthGuard, RoleGuard)
+  @Get()
+  async findCallLog(@Query() query: QueryCallLogDto, @Res() res: Response, @Req() req: Request): Promise<ResponseDTO> {
+    try {
+      const { skip, limit } = query;
+
+      const filter = requestFilter(query, { convertToRegex: false });
+
+      const response = await this.callService.findLog(filter, skip, limit);
 
       return JsonResponse(res, response);
     } catch (error) {
