@@ -79,7 +79,7 @@ export class CallController {
   @ApiOkResponse({ description: 'Get call Logs successful ', type: [Call] })
   @Roles('admin', 'super-admin', 'recovery-admin', 'recovery-officer')
   @UseGuards(JwtAuthGuard, RoleGuard)
-  @Get()
+  @Get('logs')
   async findCallLog(@Query() query: QueryCallLogDto, @Res() res: Response, @Req() req: Request): Promise<ResponseDTO> {
     try {
       const { skip, limit } = query;
