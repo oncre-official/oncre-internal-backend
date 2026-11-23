@@ -1,11 +1,13 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiHideProperty, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ObjectId } from 'mongodb';
 import { Document, HydratedDocument, Schema as MongooseSchema } from 'mongoose';
 import { Types } from 'mongoose';
 
 import { PaymentFrequency, PaymentPlanStatus } from '../types/index.interface';
 import { IPaymentPlan } from '../types/plan.interface';
+
+import { PaymentInstallment } from './payment-installment.model';
 
 export type PaymentPlanDocument = HydratedDocument<PaymentPlan>;
 
@@ -74,6 +76,12 @@ export class PaymentPlan extends Document implements IPaymentPlan {
   @ApiPropertyOptional()
   @Prop({ type: MongooseSchema.Types.Mixed })
   meta?: Record<string, any>;
+
+  /**
+   * ATTRIBUTES
+   */
+  @ApiHideProperty()
+  installments: PaymentInstallment[];
 }
 
 export const PaymentPlanSchema = SchemaFactory.createForClass(PaymentPlan);
@@ -97,6 +105,13 @@ PaymentPlanSchema.virtual('customer', {
   localField: 'customerId',
   foreignField: '_id',
   justOne: true,
+});
+
+PaymentPlanSchema.virtual('installments', {
+  ref: 'PaymentInstallment',
+  localField: '_id',
+  foreignField: 'planId',
+  justOne: false,
 });
 
 PaymentPlanSchema.set('toObject', { virtuals: true });
