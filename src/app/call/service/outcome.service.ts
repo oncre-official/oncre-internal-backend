@@ -24,7 +24,7 @@ import { TaskRepository } from '@on/app/task/repository/task.repository';
 import { CallLog } from '../model/call-log.model';
 import { CallOutcomeDocument } from '../model/call-outcome.model';
 import { CallOutcomeRepository } from '../repository/call-outcome.repository copy';
-import { CallDisposition, ConversationOutcome, IHandleOutcome, PaymentType } from '../types/index.interface';
+import { CallDisposition, ConversationOutcome, IHandleOutcome } from '../types/index.interface';
 import {
   IAlreadyPaid,
   ICallBackLater,
@@ -448,7 +448,7 @@ export class OutcomeService extends OutcomeUtilsService {
       merchantId: callCase.merchantId,
       customerId: callCase.customerId,
       caseId: callCase._id,
-      type: PaymentType.SINGLE,
+      type: 'card',
       amount: data.amount,
       amountPaid: 0,
       status: PaymentStatus.FLAGGED,

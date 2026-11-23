@@ -14,14 +14,13 @@ import {
   Equals,
 } from 'class-validator';
 
-import { PaymentType } from '@on/utils/types';
-
 import {
   CallbackTimeWindow,
   ConversationOutcome,
   DisputeReason,
   InstalmentFrequency,
   PaymentChannel,
+  PaymentType,
   ProofSubmissionMethod,
   RefusalReason,
 } from '../types/index.interface';
@@ -36,7 +35,7 @@ export class PromiseToPayDataDto {
   @Min(0.01)
   promisedAmount: number;
 
-  @ApiProperty({ enum: PaymentType, example: PaymentType.CARD })
+  @ApiProperty({ enum: PaymentType, example: PaymentType.SINGLE })
   @IsEnum(PaymentType)
   paymentType: PaymentType;
 
@@ -64,6 +63,11 @@ export class PartPaymentAgreedDataDto {
   @ApiProperty({ example: '2025-02-01' })
   @IsDateString()
   firstDueDate: string;
+
+  @ApiProperty({ example: 500.0, minimum: 0.01 })
+  @IsNumber()
+  @Min(0.01)
+  totalAmount: number;
 }
 
 export class AlreadyPaidDataDto {

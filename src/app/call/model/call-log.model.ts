@@ -92,7 +92,6 @@ export class CallLog extends Document implements ICallLog {
 
 export const CallLogSchema = SchemaFactory.createForClass(CallLog);
 
-CallLogSchema.index({ callId: 1, attemptNumber: 1 }, { unique: true });
 CallLogSchema.index({ caseId: 1, createdAt: -1 });
 CallLogSchema.index({ agentId: 1, createdAt: -1 });
 CallLogSchema.index({ merchantId: 1, createdAt: -1 });

@@ -177,9 +177,6 @@ export class CallService {
       if (!outcome && !reasonNothingAgreed)
         throw new BadRequestException('Provide a reason when no conversation outcome is selected.');
 
-      if (outcome && reasonNothingAgreed)
-        throw new BadRequestException('Reason nothing agreed cannot be provided when an outcome is selected.');
-
       if (switchedOffDetails || wrongNumberDetails)
         throw new BadRequestException('Switched-off and wrong-number details are not valid for answered calls.');
     }
