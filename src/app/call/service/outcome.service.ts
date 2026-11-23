@@ -1,3 +1,5 @@
+import { randomBytes } from 'crypto';
+
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 
 import { Call } from '@on/app/call/model/call.model';
@@ -390,8 +392,7 @@ export class OutcomeService extends OutcomeUtilsService {
       dueDate: this.getInstallmentDate(new Date(data.firstDueDate), index, frequency),
       status: InstallmentPaymentStatus.PENDING,
       generationStatus: PaymentGenerationStatus.NOT_GENERATED,
-      paymentUrl: '',
-      reference: '',
+      reference: randomBytes(16).toString('hex'),
     }));
 
     await this.installment.createMany(installmentRecords);
