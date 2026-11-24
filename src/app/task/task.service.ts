@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 
+import { requestJoinFilter } from '@on/helpers/filter';
 import { joinPipelineQuery } from '@on/helpers/search';
 import { ServiceResponse } from '@on/utils/types';
 
@@ -15,24 +16,62 @@ export class TaskService {
   async find(query: QueryTaskDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
     const { search } = query;
 
-    const joinQuery = joinPipelineQuery({
+    const { query: filter, queryAfterJoins } = requestJoinFilter(query, {
+      convertToRegex: false,
+      relationFields: {
+        caseClassification: 'case.classification',
+        caseRecoveryState: 'case.recoveryState',
+        caseStatus: 'case.status',
+      },
+    });
+
+    const hasJoinFilters = Object.keys(queryAfterJoins).length > 0;
+
+    const pipeline = joinPipelineQuery({
       search,
       fields: [],
-      query,
-      joins: [],
+      query: filter,
+      queryAfterJoins,
+      joins: [
+        {
+          from: 'cases',
+          localField: 'caseId',
+          foreignField: '_id',
+          as: 'case',
+        },
+        {
+          from: 'customers',
+          localField: 'customerId',
+          foreignField: '_id',
+          as: 'customer',
+        },
+      ],
     });
 
     const strategies = {
-      search: () => this.task.aggregateAndCount(joinQuery, { aggregate: { skip, limit } }),
+      search: () =>
+        this.task.aggregateAndCount(pipeline, {
+          aggregate: { skip, limit },
+        }),
+
+      relation: () =>
+        this.task.aggregateAndCount(pipeline, {
+          aggregate: { skip, limit },
+        }),
+
       normal: () =>
-        this.task.findAndCount(query, {
+        this.task.findAndCount(filter, {
           aggregate: { skip, limit },
           populate: [{ path: 'case' }, { path: 'customer' }],
           sort: { createdAt: -1 },
         }),
     };
 
-    const data = search ? await strategies.search() : await strategies.normal();
+    const data = search
+      ? await strategies.search()
+      : hasJoinFilters
+        ? await strategies.relation()
+        : await strategies.normal();
 
     return { data, message: 'tasks successfully fetched' };
   }

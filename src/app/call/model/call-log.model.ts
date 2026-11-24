@@ -107,6 +107,13 @@ CallLogSchema.virtual('case', {
   justOne: true,
 });
 
+CallLogSchema.virtual('call', {
+  ref: 'Call',
+  localField: 'callId',
+  foreignField: '_id',
+  justOne: true,
+});
+
 CallLogSchema.virtual('customer', {
   ref: 'Customer',
   localField: 'customerId',

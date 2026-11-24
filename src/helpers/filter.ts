@@ -6,6 +6,10 @@ export interface RequestFilterOptions {
   convertToRegex?: boolean;
 }
 
+export interface IRequestJoinFilterOptions extends RequestFilterOptions {
+  relationFields?: Record<string, string>;
+}
+
 export function requestFilter(data: Record<string, any>, options: RequestFilterOptions = {}) {
   if (!data) return data;
 
@@ -51,4 +55,27 @@ export function requestFilter(data: Record<string, any>, options: RequestFilterO
   });
 
   return filter;
+}
+
+export function requestJoinFilter(data: Record<string, any>, options: IRequestJoinFilterOptions = {}) {
+  const { relationFields = {}, ...filterOptions } = options;
+
+  const queryData = { ...data };
+  const queryAfterJoins: Record<string, any> = {};
+
+  Object.entries(relationFields).forEach(([key, path]) => {
+    const value = queryData[key];
+
+    if (value !== undefined && value !== null && value !== '') {
+      const normalized = normalizeMongoIds({ value }).value;
+
+      queryAfterJoins[path] = Array.isArray(normalized) ? { $in: normalized } : normalized;
+
+      delete queryData[key];
+    }
+  });
+
+  const query = requestFilter(queryData, filterOptions);
+
+  return { query, queryAfterJoins };
 }

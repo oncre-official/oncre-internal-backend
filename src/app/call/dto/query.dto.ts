@@ -1,8 +1,9 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
+import { RecoveryClassification } from '@on/app/case/types/index.interface';
 import { QueryDto } from '@on/utils/dto/query.dto';
 
-import { CallDisposition } from '../types/index.interface';
+import { CallDisposition, ConversationOutcome } from '../types/index.interface';
 
 export class QueryCallDto extends QueryDto {
   @ApiPropertyOptional()
@@ -36,4 +37,10 @@ export class QueryCallLogDto extends QueryDto {
 
   @ApiPropertyOptional({ enum: CallDisposition })
   disposition?: CallDisposition;
+
+  @ApiPropertyOptional({ enum: RecoveryClassification })
+  engine?: RecoveryClassification;
+
+  @ApiPropertyOptional({ enum: ConversationOutcome })
+  outcome?: ConversationOutcome;
 }

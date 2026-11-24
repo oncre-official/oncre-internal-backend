@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
+import { requestJoinFilter } from '@on/helpers/filter';
 import { joinPipelineQuery } from '@on/helpers/search';
 import { ServiceResponse } from '@on/utils/types';
 
@@ -49,10 +50,21 @@ export class CallService {
   async findLog(query: QueryCallLogDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
     const { search } = query;
 
+    const { query: filter, queryAfterJoins } = requestJoinFilter(query, {
+      convertToRegex: false,
+      relationFields: {
+        engine: 'call.engine',
+        outcome: 'outcome.outcome',
+      },
+    });
+
+    const hasJoinFilters = Object.keys(queryAfterJoins).length > 0;
+
     const pipeline = joinPipelineQuery({
       search,
       fields: [],
-      query,
+      query: filter,
+      queryAfterJoins,
       joins: [
         {
           from: 'call_outcomes',
@@ -75,11 +87,21 @@ export class CallService {
           as: 'case',
           searchFields: ['classification'],
         },
+        {
+          from: 'calls',
+          localField: 'callId',
+          foreignField: '_id',
+          as: 'call',
+        },
       ],
     });
 
     const strategies = {
       search: () => this.callLog.aggregateAndCount(pipeline, { aggregate: { skip, limit } }),
+      relation: () =>
+        this.callLog.aggregateAndCount(pipeline, {
+          aggregate: { skip, limit },
+        }),
       normal: () =>
         this.callLog.findAndCount(query, {
           aggregate: { skip, limit },
@@ -88,7 +110,11 @@ export class CallService {
         }),
     };
 
-    const data = search ? await strategies.search() : await strategies.normal();
+    const data = search
+      ? await strategies.search()
+      : hasJoinFilters
+        ? await strategies.relation()
+        : await strategies.normal();
 
     return { data, message: 'calls successfully fetched' };
   }
