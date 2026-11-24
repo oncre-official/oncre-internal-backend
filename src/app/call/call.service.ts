@@ -68,6 +68,13 @@ export class CallService {
           as: 'customer',
           searchFields: ['name', 'phone', 'address'],
         },
+        {
+          from: 'cases',
+          localField: 'caseId',
+          foreignField: '_id',
+          as: 'case',
+          searchFields: ['classification'],
+        },
       ],
     });
 
@@ -76,7 +83,7 @@ export class CallService {
       normal: () =>
         this.callLog.findAndCount(query, {
           aggregate: { skip, limit },
-          populate: [{ path: 'outcome' }, { path: 'customer' }],
+          populate: [{ path: 'outcome' }, { path: 'customer' }, { path: 'case' }],
           sort: { createdAt: -1 },
         }),
     };
