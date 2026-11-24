@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { ObjectId } from 'mongodb';
 import * as XLSX from 'xlsx';
 
-import { joinSearchQuery } from '@on/helpers/search';
+import { joinPipelineQuery } from '@on/helpers/search';
 import { ServiceResponse } from '@on/utils/types';
 
 import { CustomerDocument } from '../customer/model/customer.model';
@@ -50,7 +50,7 @@ export class CaseService {
   async find(query: QueryCaseDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
     const { search } = query;
 
-    const joinQuery = joinSearchQuery({
+    const joinQuery = joinPipelineQuery({
       search,
       fields: ['zone', 'description', 'product', 'source'],
       query,

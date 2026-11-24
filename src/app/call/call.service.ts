@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
-import { joinSearchQuery } from '@on/helpers/search';
+import { joinPipelineQuery } from '@on/helpers/search';
 import { ServiceResponse } from '@on/utils/types';
 
 import { User } from '../user/model/user.model';
@@ -24,7 +24,7 @@ export class CallService {
   async find(query: QueryCallDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
     const { search } = query;
 
-    const joinQuery = joinSearchQuery({
+    const joinQuery = joinPipelineQuery({
       search,
       fields: [],
       query,
@@ -49,15 +49,30 @@ export class CallService {
   async findLog(query: QueryCallLogDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
     const { search } = query;
 
-    const joinQuery = joinSearchQuery({
+    const pipeline = joinPipelineQuery({
       search,
       fields: [],
       query,
-      joins: [],
+      joins: [
+        {
+          from: 'call_outcomes',
+          localField: '_id',
+          foreignField: 'callLogId',
+          as: 'outcome',
+          searchFields: ['outcome'],
+        },
+        {
+          from: 'customers',
+          localField: 'customerId',
+          foreignField: '_id',
+          as: 'customer',
+          searchFields: ['name', 'phone', 'address'],
+        },
+      ],
     });
 
     const strategies = {
-      search: () => this.callLog.aggregateAndCount(joinQuery, { aggregate: { skip, limit } }),
+      search: () => this.callLog.aggregateAndCount(pipeline, { aggregate: { skip, limit } }),
       normal: () =>
         this.callLog.findAndCount(query, {
           aggregate: { skip, limit },
@@ -87,7 +102,7 @@ export class CallService {
     let pipeline: any[] = [];
 
     if (search) {
-      pipeline = joinSearchQuery({
+      pipeline = joinPipelineQuery({
         search,
         fields: ['note'],
         query,

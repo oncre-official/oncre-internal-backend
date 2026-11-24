@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 
-import { joinSearchQuery } from '@on/helpers/search';
+import { joinPipelineQuery } from '@on/helpers/search';
 import { ServiceResponse } from '@on/utils/types';
 
 import { Case } from '../case/model/case.model';
@@ -31,7 +31,7 @@ export class PaymentService {
   async find(query: QueryPaymentDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
     const { search } = query;
 
-    const joinQuery = joinSearchQuery({
+    const joinQuery = joinPipelineQuery({
       search,
       fields: [],
       query,
@@ -56,7 +56,7 @@ export class PaymentService {
   async findPlan(query: QueryPaymentPlanDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
     const { search } = query;
 
-    const joinQuery = joinSearchQuery({
+    const joinQuery = joinPipelineQuery({
       search,
       fields: [],
       query,

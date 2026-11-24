@@ -26,7 +26,7 @@ export const searchQuery = (fields: string[], searchParam: string, query?: Recor
   return { $or: mappedFields, ...query };
 };
 
-export const joinSearchQuery = (searchQuery: IJoinSearchQuery) => {
+export const joinPipelineQuery = (searchQuery: IJoinSearchQuery) => {
   const { search, fields = [], query = {}, queryAfterJoins = {}, joins = [] } = searchQuery;
   delete query?.search;
 

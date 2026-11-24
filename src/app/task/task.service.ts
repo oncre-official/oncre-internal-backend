@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 
-import { joinSearchQuery } from '@on/helpers/search';
+import { joinPipelineQuery } from '@on/helpers/search';
 import { ServiceResponse } from '@on/utils/types';
 
 import { QueryTaskDto } from './dto/query.dto';
@@ -15,7 +15,7 @@ export class TaskService {
   async find(query: QueryTaskDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
     const { search } = query;
 
-    const joinQuery = joinSearchQuery({
+    const joinQuery = joinPipelineQuery({
       search,
       fields: [],
       query,
@@ -53,7 +53,7 @@ export class TaskService {
     let pipeline: any[] = [];
 
     if (search) {
-      pipeline = joinSearchQuery({
+      pipeline = joinPipelineQuery({
         search,
         fields: ['title'],
         query,
