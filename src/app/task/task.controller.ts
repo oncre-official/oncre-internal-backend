@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags, ApiUnprocessableEntityResponse } from '@nestjs/swagger';
 
 import { Roles } from '@on/decorators/roles.decorator';
@@ -11,6 +11,7 @@ import { JwtAuthGuard } from '../auth/guard/auth.guard';
 import { RoleGuard } from '../auth/guard/role.guard';
 
 import { QueryTaskDto } from './dto/query.dto';
+import { UpdateTaskStatusDto } from './dto/update.dto';
 import { Task } from './model/task.model';
 import { TaskService } from './task.service';
 
@@ -61,6 +62,30 @@ export class TaskController {
       const filter = requestFilter(query, { dateField: 'scheduledFor', convertToRegex: false });
 
       const response = await this.taskService.queue(filter, skip, limit);
+
+      return JsonResponse(res, response);
+    } catch (error) {
+      return ErrorResponse(res, error, req);
+    }
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Update task status',
+    description: 'Allows staff to update a task status',
+  })
+  @ApiOkResponse({ description: 'Task status successfully updated', type: ApiResponseDTO })
+  @Roles('admin', 'super-admin', 'recovery-admin', 'recovery-officer')
+  @UseGuards(JwtAuthGuard, RoleGuard)
+  @Patch(':id/status')
+  async updateStatus(
+    @Param('id') id: string,
+    @Body() payload: UpdateTaskStatusDto,
+    @Res() res: Response,
+    @Req() req: Request,
+  ): Promise<ResponseDTO> {
+    try {
+      const response = await this.taskService.updateStatus(id, payload);
 
       return JsonResponse(res, response);
     } catch (error) {

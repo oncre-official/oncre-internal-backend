@@ -61,7 +61,7 @@ export class CallService {
       normal: () =>
         this.callLog.findAndCount(query, {
           aggregate: { skip, limit },
-          populate: [{ path: 'outcome' }],
+          populate: [{ path: 'outcome' }, { path: 'customer' }],
           sort: { createdAt: -1 },
         }),
     };

@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 
 import { joinSearchQuery } from '@on/helpers/search';
 import { ServiceResponse } from '@on/utils/types';
 
 import { QueryTaskDto } from './dto/query.dto';
+import { UpdateTaskStatusDto } from './dto/update.dto';
 import { TaskRepository } from './repository/task.repository';
 import { StaffTaskStatus } from './types/index.interface';
 
@@ -26,7 +27,7 @@ export class TaskService {
       normal: () =>
         this.task.findAndCount(query, {
           aggregate: { skip, limit },
-          populate: [{ path: 'case' }],
+          populate: [{ path: 'case' }, { path: 'customer' }],
           sort: { createdAt: -1 },
         }),
     };
@@ -90,5 +91,21 @@ export class TaskService {
     });
 
     return { data, message: 'tasks successfully fetched' };
+  }
+
+  async updateStatus(id: string, payload: UpdateTaskStatusDto): Promise<ServiceResponse<any>> {
+    const { status } = payload;
+
+    const task = await this.task.findById(id);
+    if (!task) throw new NotFoundException('Task not found');
+
+    const updateData: Record<string, any> = {
+      status,
+      completedAt: status === StaffTaskStatus.COMPLETED ? new Date() : null,
+    };
+
+    await task.updateOne(updateData);
+
+    return { data: task, message: 'Task status successfully updated' };
   }
 }
