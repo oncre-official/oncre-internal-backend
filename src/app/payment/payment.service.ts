@@ -94,6 +94,7 @@ export class PaymentService {
 
     if (existingCase.recoveryMode === RecoveryMode.PAYMENT_PLAN)
       throw new BadRequestException('Case already on payment plan');
+
     if (existingCase.status === CaseStatus.COMPLETED) throw new BadRequestException('Case already completed');
 
     const existingPlan = await this.plan.findOne({ caseId, status: PaymentPlanStatus.ACTIVE });
