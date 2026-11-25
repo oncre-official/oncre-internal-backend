@@ -69,10 +69,10 @@ export class CaseService {
           searchFields: ['name', 'businessName', 'key'],
         },
         {
-          from: 'cases',
-          localField: 'caseId',
+          from: 'merchants',
+          localField: 'merchantId',
           foreignField: '_id',
-          as: 'case',
+          as: 'merchant',
           searchFields: ['classification'],
         },
       ],
@@ -83,7 +83,7 @@ export class CaseService {
       normal: () =>
         this.cases.findAndCount(query, {
           aggregate: { skip, limit },
-          populate: [{ path: 'customer' }, { path: 'case' }],
+          populate: [{ path: 'customer' }, { path: 'merchant' }],
           sort: { createdAt: -1 },
         }),
     };
