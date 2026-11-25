@@ -179,7 +179,7 @@ export class PaymentService {
     return { data: plan, message: `Payment plan created successfully` };
   }
 
-  async reconcilePayment(paymentId: string, user: User, payload: ReconcilePaymentDto): Promise<void> {
+  async reconcilePayment(paymentId: string, user: User, payload: ReconcilePaymentDto): Promise<ServiceResponse<null>> {
     const payment = await this.payment.findById(paymentId);
     if (!payment) throw new NotFoundException('Payment not found');
 
@@ -202,6 +202,8 @@ export class PaymentService {
       default:
         throw new BadRequestException('Invalid reconciliation status');
     }
+
+    return { data: null, message: `Payment reconcillation done successfully` };
   }
 
   async updatePlanStatus(
