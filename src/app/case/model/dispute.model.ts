@@ -34,6 +34,10 @@ export class Dispute extends Document implements IDispute {
   @Prop({ type: String, required: true })
   note: string;
 
+  @ApiProperty({ type: Number, minimum: 0 })
+  @Prop({ type: Number })
+  disputedAmount: number;
+
   @ApiProperty({ enum: DisputeStatus })
   @Prop({ type: String, enum: DisputeStatus, required: true })
   status: DisputeStatus;

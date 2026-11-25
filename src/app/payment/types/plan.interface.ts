@@ -38,7 +38,9 @@ export interface IPaymentInstallment extends IBaseType {
   generationStatus: PaymentGenerationStatus;
   paymentUrl: string;
   reference: string;
-  paymentId?: ObjectId;
-  paidAt?: Date;
+  paymentId: ObjectId;
+  paidAt: Date;
+  reminderSent: boolean;
+  reminderSentAt: Date;
   meta?: Record<string, any>;
 }

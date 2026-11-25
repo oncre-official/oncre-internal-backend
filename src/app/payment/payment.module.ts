@@ -8,6 +8,7 @@ import { LogModule } from '../log/log.module';
 import { MerchantModule } from '../merchant/merchant.module';
 import { RoleModule } from '../role/role.module';
 import { SharedModule } from '../shared/shared.module';
+import { TaskModule } from '../task/task.module';
 import { UserModule } from '../user/user.module';
 
 import { PaymentInstallment, PaymentInstallmentSchema } from './model/payment-installment.model';
@@ -32,6 +33,7 @@ import { PaymentRepository } from './repository/payment.repository';
     SharedModule,
     CaseModule,
     MerchantModule,
+    TaskModule,
   ],
   controllers: [PaymentController],
   providers: [

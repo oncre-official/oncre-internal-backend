@@ -49,11 +49,19 @@ export class PaymentInstallment extends Document implements IPaymentInstallment 
 
   @ApiPropertyOptional({ type: String })
   @Prop({ type: Types.ObjectId, ref: 'Payment' })
-  paymentId?: ObjectId;
+  paymentId: ObjectId;
 
   @ApiPropertyOptional({ type: Date })
   @Prop({ type: Date })
-  paidAt?: Date;
+  paidAt: Date;
+
+  @ApiProperty({ type: Boolean })
+  @Prop({ type: Boolean, default: false })
+  reminderSent: boolean;
+
+  @ApiPropertyOptional({ type: Date })
+  @Prop({ type: Date })
+  reminderSentAt: Date;
 
   @ApiPropertyOptional()
   @Prop({ type: MongooseSchema.Types.Mixed })

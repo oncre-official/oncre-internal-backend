@@ -34,7 +34,7 @@ export class MerchantService {
   async find(query: QueryDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
     const { search } = query;
 
-    const joinQuery = joinPipelineQuery({
+    const joinPipeline = joinPipelineQuery({
       search,
       fields: ['name', 'storeName', 'phone', 'email', 'location', 'product'],
       query,
@@ -50,7 +50,7 @@ export class MerchantService {
     });
 
     const strategies = {
-      search: () => this.merchant.aggregateAndCount(joinQuery, { aggregate: { skip, limit } }),
+      search: () => this.merchant.aggregateAndCount(joinPipeline, { aggregate: { skip, limit } }),
       normal: () =>
         this.merchant.findAndCount(query, {
           aggregate: { skip, limit },

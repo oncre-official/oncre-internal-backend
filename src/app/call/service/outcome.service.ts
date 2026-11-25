@@ -592,6 +592,8 @@ export class OutcomeService extends OutcomeUtilsService {
     });
 
     if (data.canPaySmallerAmount) {
+      //ADD PAYMENT PLAN HERE
+
       await this.createTask({
         callCase,
         title: 'Agree revised payment arrangement',
@@ -612,6 +614,9 @@ export class OutcomeService extends OutcomeUtilsService {
     data: IDebtorDisputes,
     outcome: CallOutcomeDocument | any,
   ): Promise<void> {
+    //TODO SEND DEBTOR LINK FOR SUPPORTING DOCUMENT
+    //TODO ENDPOINT TO ADJUST OR RESOLVE DISPUTE
+
     if (data.disputedAmount <= 0) throw new BadRequestException('Disputed amount must be greater than zero.');
     if (!data.reason) throw new BadRequestException('A dispute reason is required.');
 
@@ -622,6 +627,7 @@ export class OutcomeService extends OutcomeUtilsService {
       customerId: callCase.customerId,
       outcomeId: outcome._id,
       note: data.reason,
+      disputedAmount: data.disputedAmount,
       status: DisputeStatus.OPEN,
     });
 

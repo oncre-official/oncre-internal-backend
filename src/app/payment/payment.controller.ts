@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags, ApiUnprocessableEntityResponse } from '@nestjs/swagger';
 
 import { Roles } from '@on/decorators/roles.decorator';
+import { User } from '@on/decorators/user.decorator';
 import { ErrorResponse, JsonResponse } from '@on/handlers/responses';
 import { requestFilter } from '@on/helpers/filter';
 import { ApiResponseDTO } from '@on/utils/dto/response.dto';
@@ -9,8 +10,9 @@ import { ResponseDTO } from '@on/utils/types';
 
 import { JwtAuthGuard } from '../auth/guard/auth.guard';
 import { RoleGuard } from '../auth/guard/role.guard';
+import { User as UserDocument } from '../user/model/user.model';
 
-import { CreatePlanDto } from './dto/plan.dto';
+import { CreatePlanDto, UpdatePaymentPlanStatusDto } from './dto/plan.dto';
 import { QueryPaymentDto, QueryPaymentPlanDto } from './dto/query.dto';
 import { Payment } from './model/payment.model';
 import { PaymentService } from './payment.service';
@@ -75,29 +77,6 @@ export class PaymentController {
 
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Get installments for a case',
-    description: 'Allows users get payment-plan installments (paid/pending/overdue) for a single case',
-  })
-  @ApiOkResponse({ description: 'Get installments successful', type: ApiResponseDTO })
-  @Roles('admin', 'super-admin', 'recovery')
-  @UseGuards(JwtAuthGuard, RoleGuard)
-  @Get('installments')
-  async findInstallments(
-    @Query('caseId') caseId: string,
-    @Res() res: Response,
-    @Req() req: Request,
-  ): Promise<ResponseDTO> {
-    try {
-      const response = await this.paymentService.listInstallments(caseId);
-
-      return JsonResponse(res, response);
-    } catch (error) {
-      return ErrorResponse(res, error, req);
-    }
-  }
-
-  @ApiBearerAuth()
-  @ApiOperation({
     summary: 'Create payment plan',
     description: 'Allows users create payment plan',
   })
@@ -108,6 +87,31 @@ export class PaymentController {
   async createPlan(@Body() payload: CreatePlanDto, @Res() res: Response, @Req() req: Request): Promise<ResponseDTO> {
     try {
       const response = await this.paymentService.createPlan(payload);
+
+      return JsonResponse(res, response);
+    } catch (error) {
+      return ErrorResponse(res, error, req);
+    }
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Update payment plan status',
+    description: 'Allows authorized users to approve, accept or reject payment plans.',
+  })
+  @ApiOkResponse({ description: 'Payment plan status updated successfully' })
+  @Roles('admin', 'super-admin', 'recovery-admin')
+  @UseGuards(JwtAuthGuard, RoleGuard)
+  @Patch('/plans/:id/status')
+  async updatePaymentPlanStatus(
+    @Param('id') id: string,
+    @Body() payload: UpdatePaymentPlanStatusDto,
+    @User() user: UserDocument,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<ResponseDTO> {
+    try {
+      const response = await this.paymentService.updatePlanStatus(id, user, payload);
 
       return JsonResponse(res, response);
     } catch (error) {

@@ -27,7 +27,7 @@ export class LogService {
   async findAudit(query: QueryDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
     const { search } = query;
 
-    const joinQuery = joinPipelineQuery({
+    const joinPipeline = joinPipelineQuery({
       search,
       fields: [],
       query,
@@ -35,7 +35,7 @@ export class LogService {
     });
 
     const strategies = {
-      search: () => this.auditLog.aggregateAndCount(joinQuery, { aggregate: { skip, limit } }),
+      search: () => this.auditLog.aggregateAndCount(joinPipeline, { aggregate: { skip, limit } }),
       normal: () =>
         this.auditLog.findAndCount(query, {
           aggregate: { skip, limit },

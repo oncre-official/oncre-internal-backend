@@ -4,6 +4,7 @@ import { IBaseType } from '@on/utils/types';
 
 export enum DisputeStatus {
   OPEN = 'OPEN',
+  APPROVED = 'APPROVED',
   RESOLVED = 'RESOLVED',
   ESCALATED = 'ESCALATED',
 }
@@ -15,9 +16,15 @@ export interface IDispute extends IBaseType {
   customerId: ObjectId;
   outcomeId: ObjectId;
   note: string;
+  disputedAmount: number;
   status: DisputeStatus;
-  resolvedAt: Date;
-  escalatedAt: Date;
-  resolvedBy: ObjectId;
-  escalatedBy: ObjectId;
+
+  approvedAt?: Date;
+  approvedBy?: ObjectId;
+
+  resolvedAt?: Date;
+  resolvedBy?: ObjectId;
+
+  escalatedAt?: Date;
+  escalatedBy?: ObjectId;
 }

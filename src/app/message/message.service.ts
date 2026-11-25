@@ -13,7 +13,7 @@ export class MessageService {
   async find(query: QueryMessageDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
     const { search } = query;
 
-    const joinQuery = joinPipelineQuery({
+    const joinPipeline = joinPipelineQuery({
       search,
       fields: [],
       query,
@@ -29,7 +29,7 @@ export class MessageService {
     });
 
     const strategies = {
-      search: () => this.message.aggregateAndCount(joinQuery, { aggregate: { skip, limit } }),
+      search: () => this.message.aggregateAndCount(joinPipeline, { aggregate: { skip, limit } }),
       normal: () =>
         this.message.findAndCount(query, {
           aggregate: { skip, limit },

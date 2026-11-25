@@ -30,7 +30,7 @@ export class StaffService {
   async find(query: QueryDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
     const { search } = query;
 
-    const joinQuery = joinPipelineQuery({
+    const joinPipeline = joinPipelineQuery({
       search,
       fields: ['firstName', 'lastName', 'phone'],
       query,
@@ -38,7 +38,7 @@ export class StaffService {
     });
 
     const strategies = {
-      search: () => this.staff.aggregateAndCount(joinQuery, { aggregate: { skip, limit } }),
+      search: () => this.staff.aggregateAndCount(joinPipeline, { aggregate: { skip, limit } }),
       normal: () =>
         this.staff.findAndCount(query, {
           aggregate: { skip, limit },

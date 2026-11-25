@@ -17,11 +17,15 @@ import { StaffRepository } from '../staff/repository/staff.repository';
 import { User } from '../user/model/user.model';
 
 import { AssignCaseDto, BulkUploadDto, CreateCaseDto } from './dto/case.dto';
-import { QueryCaseDto } from './dto/query.dto';
+import { UpdateDisputeStatusDto } from './dto/dispute.dto';
+import { QueryCaseDto, QueryDisputeDto } from './dto/query.dto';
 import { RECOVERY_ENGINES } from './helper/const';
 import { Case, CaseDocument } from './model/case.model';
+import { Dispute } from './model/dispute.model';
 import { RecoverySchedule } from './model/index.model';
 import { CaseRepository } from './repository/case.repository';
+import { DisputeRepository } from './repository/dispute.repository';
+import { DisputeStatus } from './types/dispute.interface';
 import {
   CaseSource,
   CaseStatus,
@@ -29,6 +33,7 @@ import {
   ExcelCaseRow,
   RecoveryClassification,
   RecoveryScheduleStatus,
+  RecoveryState,
 } from './types/index.interface';
 
 interface UploadContext {
@@ -43,6 +48,7 @@ export class CaseService {
     private readonly cases: CaseRepository,
     private readonly shared: SharedService,
     private readonly staff: StaffRepository,
+    private readonly dispute: DisputeRepository,
     private readonly customer: CustomerRepository,
     private readonly merchant: MerchantRepository,
   ) {}
@@ -50,7 +56,47 @@ export class CaseService {
   async find(query: QueryCaseDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
     const { search } = query;
 
-    const joinQuery = joinPipelineQuery({
+    const joinPipeline = joinPipelineQuery({
+      search,
+      fields: ['zone', 'description', 'product', 'source'],
+      query,
+      joins: [
+        {
+          from: 'customers',
+          localField: 'customerId',
+          foreignField: '_id',
+          as: 'customer',
+          searchFields: ['name', 'businessName', 'key'],
+        },
+        {
+          from: 'cases',
+          localField: 'caseId',
+          foreignField: '_id',
+          as: 'case',
+          searchFields: ['classification'],
+        },
+      ],
+    });
+
+    const strategies = {
+      search: () => this.cases.aggregateAndCount(joinPipeline, { aggregate: { skip, limit } }),
+      normal: () =>
+        this.cases.findAndCount(query, {
+          aggregate: { skip, limit },
+          populate: [{ path: 'customer' }, { path: 'case' }],
+          sort: { createdAt: -1 },
+        }),
+    };
+
+    const data = search ? await strategies.search() : await strategies.normal();
+
+    return { data, message: 'cases successfully fetched' };
+  }
+
+  async findDispute(query: QueryDisputeDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
+    const { search } = query;
+
+    const joinPipeline = joinPipelineQuery({
       search,
       fields: ['zone', 'description', 'product', 'source'],
       query,
@@ -73,9 +119,9 @@ export class CaseService {
     });
 
     const strategies = {
-      search: () => this.cases.aggregateAndCount(joinQuery, { aggregate: { skip, limit } }),
+      search: () => this.dispute.aggregateAndCount(joinPipeline, { aggregate: { skip, limit } }),
       normal: () =>
-        this.cases.findAndCount(query, {
+        this.dispute.findAndCount(query, {
           aggregate: { skip, limit },
           populate: [{ path: 'merchant' }, { path: 'customer' }, { path: 'agent' }],
           sort: { createdAt: -1 },
@@ -84,7 +130,7 @@ export class CaseService {
 
     const data = search ? await strategies.search() : await strategies.normal();
 
-    return { data, message: 'cases successfully fetched' };
+    return { data, message: 'Disputes successfully fetched' };
   }
 
   async create(creator: User, payload: CreateCaseDto): Promise<ServiceResponse<Case>> {
@@ -287,6 +333,32 @@ export class CaseService {
     };
   }
 
+  async updateDisputeStatus(id: string, user: User, payload: UpdateDisputeStatusDto): Promise<ServiceResponse<any>> {
+    const dispute = await this.dispute.findOne({ _id: id });
+
+    if (!dispute) throw new NotFoundException('Dispute not found.');
+    if (dispute.status !== DisputeStatus.OPEN) {
+      throw new BadRequestException(`This dispute has already been ${dispute.status.toLowerCase()}.`);
+    }
+
+    const callCase = await this.cases.findOne({ _id: dispute.caseId });
+    if (!callCase) throw new NotFoundException('Associated case not found.');
+
+    const { disputeUpdate, caseUpdate } = this.getDisputeStatusUpdates(payload.status, dispute, callCase, user._id);
+
+    await this.dispute.findOneAndUpdate({ _id: id, status: DisputeStatus.OPEN }, { $set: disputeUpdate });
+    await this.cases.findOneAndUpdate({ _id: callCase._id }, { $set: caseUpdate });
+
+    return {
+      data: {
+        disputeId: dispute._id,
+        status: payload.status,
+        caseId: callCase._id,
+      },
+      message: `Dispute successfully ${payload.status.toLowerCase()}.`,
+    };
+  }
+
   /**
    * PRIVATE METHODS
    */
@@ -445,12 +517,6 @@ export class CaseService {
     return this.sanitizeExcelValue(phone).replace(/\D/g, '');
   }
 
-  private getEntityCacheKey(phone: unknown): string {
-    const candidates = this.getPhoneCandidates(phone);
-
-    return candidates.sort().join(':');
-  }
-
   private getPhoneCandidates(phone: unknown): string[] {
     const normalized = this.normalizePhone(phone);
     if (!normalized) return [];
@@ -543,5 +609,92 @@ export class CaseService {
     const prefix = merchant.type === MerchantType.FINANCIAL_INSTITUTION ? 'CF' : 'CA';
 
     return this.shared.generateSequentialId('caseId', prefix, 5);
+  }
+
+  private getDisputeStatusUpdates(
+    status: DisputeStatus,
+    dispute: Dispute,
+    callCase: Case,
+    userId: ObjectId,
+  ): { disputeUpdate: Record<string, any>; caseUpdate: Record<string, any> } {
+    const now = new Date();
+
+    const disputeUpdate: Record<string, any> = { status };
+    const caseUpdate: Record<string, any> = { updatedAt: now };
+
+    switch (status) {
+      case DisputeStatus.APPROVED: {
+        const disputedAmount = Number(dispute.disputedAmount);
+
+        if (!disputedAmount || disputedAmount <= 0) throw new BadRequestException('Invalid disputed amount.');
+        if (disputedAmount > callCase.outstandingBalance)
+          throw new BadRequestException('Amount cannot exceed the outstanding balance.');
+
+        disputeUpdate.approvedAt = now;
+        disputeUpdate.approvedBy = userId;
+
+        caseUpdate.outstandingBalance = callCase.outstandingBalance - disputedAmount;
+
+        caseUpdate.recoveryState = RecoveryState.ADJUSTED;
+        caseUpdate.recoveryStateUpdatedAt = now;
+        caseUpdate.paused = false;
+        caseUpdate.hold = false;
+        caseUpdate.holdUntil = null;
+        caseUpdate.pauseReason = null;
+        caseUpdate.pausedAt = null;
+        caseUpdate.nextAction = 'Resume recovery on adjusted balance';
+        caseUpdate.nextActionAt = now;
+
+        if (caseUpdate.outstandingBalance <= 0) {
+          caseUpdate.outstandingBalance = 0;
+          caseUpdate.recoveryState = RecoveryState.RESOLVED;
+          caseUpdate.recoveredAt = now;
+          caseUpdate.closedAt = now;
+          caseUpdate.status = CaseStatus.COMPLETED;
+          caseUpdate.nextAction = 'Case resolved';
+        }
+
+        break;
+      }
+
+      case DisputeStatus.ESCALATED: {
+        disputeUpdate.escalatedAt = now;
+        disputeUpdate.escalatedBy = userId;
+
+        caseUpdate.recoveryState = RecoveryState.REVIEW;
+        caseUpdate.recoveryStateUpdatedAt = now;
+        caseUpdate.paused = true;
+        caseUpdate.hold = true;
+        caseUpdate.pauseReason = 'Dispute escalated for further review';
+        caseUpdate.pausedAt = now;
+        caseUpdate.nextAction = 'Review escalated dispute';
+        caseUpdate.nextActionAt = now;
+
+        break;
+      }
+
+      case DisputeStatus.RESOLVED: {
+        disputeUpdate.resolvedAt = now;
+        disputeUpdate.resolvedBy = userId;
+
+        caseUpdate.recoveryState = callCase.prevRecoveryState || RecoveryState.ENGAGED_NO_AGREEMENT;
+
+        caseUpdate.recoveryStateUpdatedAt = now;
+        caseUpdate.paused = false;
+        caseUpdate.hold = false;
+        caseUpdate.holdUntil = null;
+        caseUpdate.pauseReason = null;
+        caseUpdate.pausedAt = null;
+        caseUpdate.nextAction = 'Resume recovery';
+        caseUpdate.nextActionAt = now;
+
+        break;
+      }
+
+      default:
+        throw new BadRequestException('Invalid dispute status.');
+    }
+
+    return { disputeUpdate, caseUpdate };
   }
 }

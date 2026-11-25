@@ -1,9 +1,15 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, IsNumber, IsEnum } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export enum TrancheType {
   Week = 'week',
   Month = 'month',
+}
+
+export enum PlanStatus {
+  APPROVED = 'approved',
+  ACCEPT = 'accept',
+  REJECTED = 'rejected',
 }
 
 export class CreatePlanDto {
@@ -21,4 +27,17 @@ export class CreatePlanDto {
   @IsNumber()
   @IsNotEmpty()
   value: number;
+}
+
+export class UpdatePaymentPlanStatusDto {
+  @ApiProperty({ enum: PlanStatus })
+  @IsEnum(PlanStatus)
+  status: PlanStatus;
+
+  @ApiPropertyOptional({ example: 'The proposed instalment amount is too low.' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason?: string;
 }
