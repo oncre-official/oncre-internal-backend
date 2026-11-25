@@ -624,7 +624,7 @@ export class CaseService {
 
     switch (status) {
       case DisputeStatus.APPROVED: {
-        const disputedAmount = Number(dispute.disputedAmount);
+        const disputedAmount = Number(dispute?.disputedAmount) || 1;
 
         if (!disputedAmount || disputedAmount <= 0) throw new BadRequestException('Invalid disputed amount.');
         if (disputedAmount > callCase.outstandingBalance)
