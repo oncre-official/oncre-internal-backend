@@ -183,8 +183,8 @@ export class PaymentService {
     const payment = await this.payment.findById(paymentId);
     if (!payment) throw new NotFoundException('Payment not found');
 
-    if (payment.status !== PaymentStatus.FLAGGED)
-      throw new BadRequestException('Only flagged payments can be reconciled');
+    if (![PaymentStatus.FLAGGED, PaymentStatus.PARTIAL].includes(payment.status))
+      throw new BadRequestException('Only flagged or partially paid payments can be reconciled');
 
     const callCase = await this.cases.findById(payment.caseId);
     if (!callCase) throw new NotFoundException('Case not found');
@@ -376,7 +376,7 @@ export class PaymentService {
     const remainingBalance = callCase.outstandingBalance - verifiedAmount;
 
     await this.payment.findOneAndUpdate(
-      { _id: payment._id, status: PaymentStatus.FLAGGED },
+      { _id: payment._id, status: { $in: [PaymentStatus.FLAGGED, PaymentStatus.PARTIAL] } },
       {
         $set: {
           amountPaid: verifiedAmount,
@@ -421,7 +421,7 @@ export class PaymentService {
     const now = new Date();
 
     await this.payment.findOneAndUpdate(
-      { _id: payment._id, status: PaymentStatus.FLAGGED },
+      { _id: payment._id, status: { $in: [PaymentStatus.FLAGGED, PaymentStatus.PARTIAL] } },
       {
         $set: {
           status: PaymentStatus.CANCELLED,
