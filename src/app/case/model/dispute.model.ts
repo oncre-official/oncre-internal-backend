@@ -1,10 +1,15 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiHideProperty, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ObjectId } from 'mongodb';
 import { Document, HydratedDocument } from 'mongoose';
 import { Types } from 'mongoose';
 
+import { Customer } from '@on/app/customer/model/customer.model';
+import { Merchant } from '@on/app/merchant/model/merchant.model';
+
 import { DisputeStatus, IDispute } from '../types/dispute.interface';
+
+import { Case } from './case.model';
 
 export type DisputeDocument = HydratedDocument<Dispute>;
 
@@ -57,6 +62,18 @@ export class Dispute extends Document implements IDispute {
   @ApiPropertyOptional({ type: String })
   @Prop({ type: Types.ObjectId, ref: 'User' })
   escalatedBy: ObjectId;
+
+  /**
+   * ATTRIBUTES
+   */
+  @ApiHideProperty()
+  case: Case;
+
+  @ApiHideProperty()
+  merchant: Merchant;
+
+  @ApiHideProperty()
+  customer: Customer;
 }
 
 export const DisputeSchema = SchemaFactory.createForClass(Dispute);
@@ -70,3 +87,27 @@ DisputeSchema.index({ status: 1 });
 DisputeSchema.index({ caseId: 1, status: 1 });
 DisputeSchema.index({ status: 1, escalatedAt: 1 });
 DisputeSchema.index({ status: 1, resolvedAt: 1 });
+
+DisputeSchema.virtual('case', {
+  ref: 'Case',
+  localField: 'caseId',
+  foreignField: '_id',
+  justOne: true,
+});
+
+DisputeSchema.virtual('merchant', {
+  ref: 'Merchant',
+  localField: 'merchantId',
+  foreignField: '_id',
+  justOne: true,
+});
+
+DisputeSchema.virtual('customer', {
+  ref: 'Customer',
+  localField: 'customerId',
+  foreignField: '_id',
+  justOne: true,
+});
+
+DisputeSchema.set('toObject', { virtuals: true });
+DisputeSchema.set('toJSON', { virtuals: true });

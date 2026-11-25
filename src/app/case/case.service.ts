@@ -123,7 +123,7 @@ export class CaseService {
       normal: () =>
         this.dispute.findAndCount(query, {
           aggregate: { skip, limit },
-          populate: [{ path: 'merchant' }, { path: 'customer' }, { path: 'agent' }],
+          populate: [{ path: 'merchant' }, { path: 'customer' }, { path: 'case' }],
           sort: { createdAt: -1 },
         }),
     };
