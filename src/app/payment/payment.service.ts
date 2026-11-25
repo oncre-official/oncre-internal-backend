@@ -38,7 +38,29 @@ export class PaymentService {
       search,
       fields: [],
       query,
-      joins: [],
+      joins: [
+        {
+          from: 'customers',
+          localField: 'customerId',
+          foreignField: '_id',
+          as: 'customer',
+          searchFields: ['name', 'businessName', 'key'],
+        },
+        {
+          from: 'merchants',
+          localField: 'merchantId',
+          foreignField: '_id',
+          as: 'merchant',
+          searchFields: ['classification'],
+        },
+        {
+          from: 'cases',
+          localField: 'cases',
+          foreignField: '_id',
+          as: 'case',
+          searchFields: ['classification'],
+        },
+      ],
     });
 
     const strategies = {
@@ -46,7 +68,7 @@ export class PaymentService {
       normal: () =>
         this.payment.findAndCount(query, {
           aggregate: { skip, limit },
-          populate: [],
+          populate: [{ path: 'customer' }, { path: 'merchant' }, { path: 'case' }],
           sort: { createdAt: -1 },
         }),
     };
@@ -63,7 +85,36 @@ export class PaymentService {
       search,
       fields: [],
       query,
-      joins: [],
+      joins: [
+        {
+          from: 'customers',
+          localField: 'customerId',
+          foreignField: '_id',
+          as: 'customer',
+          searchFields: ['name', 'businessName', 'key'],
+        },
+        {
+          from: 'merchants',
+          localField: 'merchantId',
+          foreignField: '_id',
+          as: 'merchant',
+          searchFields: ['classification'],
+        },
+        {
+          from: 'cases',
+          localField: 'cases',
+          foreignField: '_id',
+          as: 'case',
+          searchFields: ['classification'],
+        },
+        {
+          from: 'payment_installments',
+          localField: '_id',
+          foreignField: 'planId',
+          as: 'installments',
+          searchFields: [],
+        },
+      ],
     });
 
     const strategies = {
@@ -71,7 +122,7 @@ export class PaymentService {
       normal: () =>
         this.plan.findAndCount(query, {
           aggregate: { skip, limit },
-          populate: [{ path: 'installments' }],
+          populate: [{ path: 'installments' }, { path: 'customer' }, { path: 'merchant' }, { path: 'case' }],
           sort: { createdAt: -1 },
         }),
     };

@@ -4,6 +4,7 @@ import { ObjectId } from 'mongodb';
 import { Document, HydratedDocument } from 'mongoose';
 import { Types } from 'mongoose';
 
+import { Case } from '@on/app/case/model/case.model';
 import { Customer } from '@on/app/customer/model/customer.model';
 import { Merchant } from '@on/app/merchant/model/merchant.model';
 import { PaymentType } from '@on/utils/types';
@@ -88,6 +89,9 @@ export class Payment extends Document implements IPayment {
 
   @ApiHideProperty()
   customer: Customer;
+
+  @ApiHideProperty()
+  case: Case;
 }
 
 export const PaymentSchema = SchemaFactory.createForClass(Payment);
@@ -110,6 +114,13 @@ PaymentSchema.virtual('merchant', {
 PaymentSchema.virtual('customer', {
   ref: 'Customer',
   localField: 'customerId',
+  foreignField: '_id',
+  justOne: true,
+});
+
+PaymentSchema.virtual('case', {
+  ref: 'Case',
+  localField: 'caseId',
   foreignField: '_id',
   justOne: true,
 });

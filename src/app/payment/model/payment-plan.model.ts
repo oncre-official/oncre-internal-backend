@@ -4,6 +4,10 @@ import { ObjectId } from 'mongodb';
 import { Document, HydratedDocument, Schema as MongooseSchema } from 'mongoose';
 import { Types } from 'mongoose';
 
+import { Case } from '@on/app/case/model/case.model';
+import { Customer } from '@on/app/customer/model/customer.model';
+import { Merchant } from '@on/app/merchant/model/merchant.model';
+
 import { PaymentFrequency, PaymentPlanStatus } from '../types/index.interface';
 import { IPaymentPlan } from '../types/plan.interface';
 
@@ -81,6 +85,15 @@ export class PaymentPlan extends Document implements IPaymentPlan {
    * ATTRIBUTES
    */
   @ApiHideProperty()
+  merchant: Merchant;
+
+  @ApiHideProperty()
+  customer: Customer;
+
+  @ApiHideProperty()
+  case: Case;
+
+  @ApiHideProperty()
   installments: PaymentInstallment[];
 }
 
@@ -112,6 +125,13 @@ PaymentPlanSchema.virtual('installments', {
   localField: '_id',
   foreignField: 'planId',
   justOne: false,
+});
+
+PaymentPlanSchema.virtual('case', {
+  ref: 'Case',
+  localField: 'caseId',
+  foreignField: '_id',
+  justOne: true,
 });
 
 PaymentPlanSchema.set('toObject', { virtuals: true });
