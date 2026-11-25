@@ -11,12 +11,14 @@ import { User } from '../user/model/user.model';
 
 import { CreatePlanDto, PlanStatus, TrancheType, UpdatePaymentPlanStatusDto } from './dto/plan.dto';
 import { QueryPaymentDto, QueryPaymentPlanDto } from './dto/query.dto';
+import { ReconcilePaymentDto } from './dto/reconcillation.dto';
 import { getInstallmentCount, getInstallmentDueDate } from './helpers';
 import { PaymentPlan } from './model/payment-plan.model';
+import { Payment } from './model/payment.model';
 import { PaymentInstallmentRepository } from './repository/payment-installment.repository';
 import { PaymentPlanRepository } from './repository/payment-plan.repository';
 import { PaymentRepository } from './repository/payment.repository';
-import { PaymentFrequency, PaymentPlanStatus } from './types/index.interface';
+import { PaymentFrequency, PaymentPlanStatus, PaymentStatus } from './types/index.interface';
 
 @Injectable()
 export class PaymentService {
@@ -120,22 +122,35 @@ export class PaymentService {
 
     await this.cases.updateOne(
       { caseId },
-      {
-        $set: {
-          recovery_mode: 'PAYMENT_PLAN',
-          payment_plan_id: plan._id,
-          is_paused: true,
-        },
-      },
+      { $set: { recovery_mode: 'PAYMENT_PLAN', payment_plan_id: plan._id, is_paused: true } },
     );
 
-    // await Promise.all([
-    //   this.caseMessage.cancel(existingCase, 'Payment plan created'),
-    //   this.caseCall.cancel(existingCase, 'Payment plan created'),
-    //   this.scheduleMessages(existingCase),
-    // ]);
-
     return { data: plan, message: `Payment plan created successfully` };
+  }
+
+  async reconcilePayment(paymentId: string, user: User, payload: ReconcilePaymentDto): Promise<void> {
+    const payment = await this.payment.findById(paymentId);
+    if (!payment) throw new NotFoundException('Payment not found');
+
+    if (payment.status !== PaymentStatus.FLAGGED)
+      throw new BadRequestException('Only flagged payments can be reconciled');
+
+    const callCase = await this.cases.findById(payment.caseId);
+    if (!callCase) throw new NotFoundException('Case not found');
+
+    switch (payload.status) {
+      case 'confirmed':
+      case 'partially_confirmed':
+        await this.confirmReportedPayment(payment, callCase, payload, user);
+        break;
+
+      case 'rejected':
+        await this.rejectReportedPayment(payment, callCase, payload, user);
+        break;
+
+      default:
+        throw new BadRequestException('Invalid reconciliation status');
+    }
   }
 
   async updatePlanStatus(
@@ -193,6 +208,7 @@ export class PaymentService {
   /**
    * PRIVATE METHODS
    */
+
   private async approvePlan(plan: PaymentPlan, approvedBy: ObjectId): Promise<void> {
     if (plan.status !== PaymentPlanStatus.PENDING)
       throw new BadRequestException('Only pending payment plans can be approved.');
@@ -271,6 +287,109 @@ export class PaymentService {
           paused: false,
           pauseReason: null,
           nextAction: 'Review declined payment plan',
+          nextActionAt: now,
+        },
+      },
+    );
+  }
+
+  private async confirmReportedPayment(
+    payment: Payment,
+    callCase: Case,
+    payload: ReconcilePaymentDto,
+    user: User,
+  ): Promise<void> {
+    const verifiedAmount = payload.verifiedAmount;
+
+    if (!verifiedAmount || verifiedAmount <= 0)
+      throw new BadRequestException('Verified payment amount must be greater than zero');
+    if (verifiedAmount > callCase.outstandingBalance) {
+      throw new BadRequestException('Verified amount cannot exceed the outstanding balance');
+    }
+
+    const isFullyPaid = verifiedAmount >= callCase.outstandingBalance;
+
+    if (payload.status === 'confirmed' && !isFullyPaid) {
+      throw new BadRequestException(
+        'The verified amount does not cover the outstanding balance. Use partially_confirmed.',
+      );
+    }
+
+    if (payload.status === 'partially_confirmed' && isFullyPaid) {
+      throw new BadRequestException('The verified amount covers the outstanding balance. Use confirmed.');
+    }
+
+    const now = new Date();
+    const remainingBalance = callCase.outstandingBalance - verifiedAmount;
+
+    await this.payment.findOneAndUpdate(
+      { _id: payment._id, status: PaymentStatus.FLAGGED },
+      {
+        $set: {
+          amountPaid: verifiedAmount,
+          status: isFullyPaid ? PaymentStatus.PAID : PaymentStatus.PARTIAL,
+          confirmedAt: now,
+          paidAt: now,
+          verifiedAt: now,
+          verifiedBy: user._id,
+        },
+      },
+    );
+
+    await this.cases.findOneAndUpdate(
+      { _id: callCase._id },
+      {
+        $inc: { amountPaid: verifiedAmount },
+        $set: {
+          outstandingBalance: remainingBalance,
+          hold: false,
+          paused: false,
+          pauseReason: null,
+          recoveryState: isFullyPaid ? 'RESOLVED' : callCase.prevRecoveryState || 'REVIEW',
+          recoveryStateUpdatedAt: now,
+          nextAction: isFullyPaid ? 'Payment verified - case resolved' : 'Continue recovery for outstanding balance',
+          nextActionAt: now,
+          lastOutcomeAt: now,
+        },
+      },
+    );
+  }
+
+  private async rejectReportedPayment(
+    payment: Payment,
+    callCase: Case,
+    payload: ReconcilePaymentDto,
+    user: User,
+  ): Promise<void> {
+    if (!payload.reason?.trim()) {
+      throw new BadRequestException('A reason is required when rejecting a reported payment');
+    }
+
+    const now = new Date();
+
+    await this.payment.findOneAndUpdate(
+      { _id: payment._id, status: PaymentStatus.FLAGGED },
+      {
+        $set: {
+          status: PaymentStatus.CANCELLED,
+          amountPaid: 0,
+          rejectionReason: payload.reason,
+          verifiedAt: now,
+          verifiedBy: user._id,
+        },
+      },
+    );
+
+    await this.cases.findOneAndUpdate(
+      { _id: callCase._id },
+      {
+        $set: {
+          hold: false,
+          paused: false,
+          pauseReason: null,
+          recoveryState: callCase.prevRecoveryState || 'REVIEW',
+          recoveryStateUpdatedAt: now,
+          nextAction: 'Resume recovery - reported payment rejected',
           nextActionAt: now,
         },
       },

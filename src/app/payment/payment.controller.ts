@@ -14,6 +14,7 @@ import { User as UserDocument } from '../user/model/user.model';
 
 import { CreatePlanDto, UpdatePaymentPlanStatusDto } from './dto/plan.dto';
 import { QueryPaymentDto, QueryPaymentPlanDto } from './dto/query.dto';
+import { ReconcilePaymentDto } from './dto/reconcillation.dto';
 import { Payment } from './model/payment.model';
 import { PaymentService } from './payment.service';
 
@@ -112,6 +113,31 @@ export class PaymentController {
   ): Promise<ResponseDTO> {
     try {
       const response = await this.paymentService.updatePlanStatus(id, user, payload);
+
+      return JsonResponse(res, response);
+    } catch (error) {
+      return ErrorResponse(res, error, req);
+    }
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Reconcile payment',
+    description: 'Allows admin reconcile payment.',
+  })
+  @ApiOkResponse({ description: 'Payment reconciled successfully' })
+  @Roles('admin', 'super-admin', 'recovery-admin')
+  @UseGuards(JwtAuthGuard, RoleGuard)
+  @Patch('/reconcile/:id')
+  async reconcilePlan(
+    @Param('id') id: string,
+    @Body() payload: ReconcilePaymentDto,
+    @User() user: UserDocument,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<ResponseDTO> {
+    try {
+      const response = await this.paymentService.reconcilePayment(id, user, payload);
 
       return JsonResponse(res, response);
     } catch (error) {

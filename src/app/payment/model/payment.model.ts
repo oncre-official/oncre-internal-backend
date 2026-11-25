@@ -67,6 +67,18 @@ export class Payment extends Document implements IPayment {
   @Prop({ type: Date })
   paidAt: Date;
 
+  @ApiPropertyOptional({ type: ObjectId })
+  @Prop({ type: Types.ObjectId })
+  verifiedBy?: ObjectId;
+
+  @ApiPropertyOptional({ type: Date })
+  @Prop({ type: Date })
+  verifiedAt?: Date;
+
+  @ApiPropertyOptional({ type: String })
+  @Prop({ type: String })
+  rejectionReason?: string;
+
   /**
    * ATTRIBUTES
    */

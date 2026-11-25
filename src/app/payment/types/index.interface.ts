@@ -10,6 +10,7 @@ export enum PaymentStatus {
   CONFIRMED = 'confirmed',
   FLAGGED = 'flagged',
   FOLLOW_UP = 'follow_up',
+  CANCELLED = 'cancelled',
 }
 
 export enum InstallmentPaymentStatus {

@@ -18,4 +18,7 @@ export interface IPayment extends IBaseType {
   paymentUrl: string;
   confirmedAt: Date;
   paidAt: Date;
+  verifiedBy?: ObjectId;
+  verifiedAt?: Date;
+  rejectionReason?: string;
 }
