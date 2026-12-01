@@ -293,6 +293,11 @@ export class OutcomeService extends OutcomeUtilsService {
       },
     });
 
+    const config = this.getRecoveryConfig(callCase.classification);
+    const nextCallDay = this.getNextDay(config?.calls ?? [], call.day);
+
+    if (nextCallDay !== null) await this.createCallSchedule(callCase, nextCallDay, new Date());
+
     await this.createTask({
       callCase,
       title: 'Review recovery case',
@@ -643,6 +648,11 @@ export class OutcomeService extends OutcomeUtilsService {
       { $set: { lastOutcome: CallOutcome.REFUSED_TO_PAY, lastOutcomeAt: new Date() } },
     );
 
+    const config = this.getRecoveryConfig(callCase.classification);
+    const nextCallDay = this.getNextDay(config?.calls ?? [], call.day);
+
+    if (nextCallDay !== null) await this.createCallSchedule(callCase, nextCallDay, new Date());
+
     await this.createTask({
       callCase,
       title: 'Review refusal to pay',
@@ -726,6 +736,11 @@ export class OutcomeService extends OutcomeUtilsService {
     };
 
     await this.createOutcomeMessageSchedule(outcomeMessagePayload);
+
+    const config = this.getRecoveryConfig(callCase.classification);
+    const nextCallDay = this.getNextDay(config?.calls ?? [], call.day);
+
+    if (nextCallDay !== null) await this.createCallSchedule(callCase, nextCallDay, new Date());
 
     await this.createTask({
       callCase,
