@@ -2,6 +2,7 @@ import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import axios, { AxiosInstance } from 'axios';
 
 import { LogService } from '@on/app/log/log.service';
+import { ExternalRequestStatus } from '@on/app/log/type/log.interface';
 import { config } from '@on/config';
 
 import { BaseService } from '../base';
@@ -17,7 +18,6 @@ import {
   ITransfer,
   IVerifyBank,
 } from './types';
-import { ExternalRequestStatus } from '@on/app/log/type/log.interface';
 
 const startedAt = Date.now();
 
