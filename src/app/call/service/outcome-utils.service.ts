@@ -18,7 +18,7 @@ import { StaffTaskStatus } from '@on/app/task/types/index.interface';
 
 import { CallLog } from '../model/call-log.model';
 import { CallRepository } from '../repository/call.repository';
-import { CallScheduleStatus, ConversationOutcome } from '../types/index.interface';
+import { CallScheduleStatus, ConversationOutcome, ScheduledOutcomeMessage } from '../types/index.interface';
 
 const LOCK_MINUTES = 15;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -88,6 +88,35 @@ export class OutcomeUtilsService {
 
     if (day === 1 && theCase.merchant.type === MerchantType.STANDARD)
       await this.createMessageSchedule(recoveryCase, day, baseDate, MessageType.ACTIVATION);
+  }
+
+  public async createOutcomeMessageSchedule(payload: ScheduledOutcomeMessage): Promise<void> {
+    const { callCase, log, templateId, dedupeKey, data } = payload;
+
+    const now = new Date();
+    const scheduledFor = this.getScheduledDate(now, 0);
+
+    await this.message.findOneAndCreate(
+      { caseId: callCase._id, type: MessageType.OUTCOME, 'meta.dedupeKey': dedupeKey },
+      {
+        caseId: callCase._id,
+        merchantId: callCase.merchantId,
+        customerId: callCase.customerId,
+        day: 0,
+        scheduledAt: now,
+        scheduledFor,
+        type: MessageType.OUTCOME,
+        status: MessageScheduleStatus.PENDING,
+        attempts: 0,
+        meta: {
+          classification: callCase.classification,
+          templateId,
+          templateData: data ?? {},
+          dedupeKey,
+          callLogId: log?._id,
+        },
+      },
+    );
   }
 
   public async createTaskSchedule(

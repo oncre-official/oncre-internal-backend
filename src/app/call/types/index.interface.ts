@@ -1,5 +1,6 @@
 import { Case } from '@on/app/case/model/case.model';
 
+import { OutcomeTemplateId } from '../helpers/outcome-template';
 import { CallLog } from '../model/call-log.model';
 import { Call } from '../model/call.model';
 
@@ -175,4 +176,23 @@ export interface IHandleOutcome {
   disposition: CallDisposition;
   outcome?: ConversationOutcome | any;
   payload?: Record<string, any>;
+}
+
+export interface IScheduleCallResultMessages {
+  callCase: Case | any;
+  log: CallLog;
+  disposition: CallDisposition;
+  outcome?: ConversationOutcome;
+  data?: Record<string, any>;
+}
+
+export type DispatchDecision =
+  { send: true; templateId: OutcomeTemplateId; subject: string; body: string } | { send: false; reason: string };
+
+export interface ScheduledOutcomeMessage {
+  callCase: Case;
+  log: CallLog | undefined;
+  templateId: OutcomeTemplateId;
+  dedupeKey: string;
+  data?: Record<string, any>;
 }

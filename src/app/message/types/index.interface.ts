@@ -3,10 +3,13 @@ export enum MessageScheduleStatus {
   PROCESSING = 'PROCESSING',
   SENT = 'SENT',
   FAILED = 'FAILED',
+  CANCELLED = 'CANCELLED',
+  SKIPPED = 'SKIPPED',
 }
 
 export enum MessageType {
   RECOVERY = 'RECOVERY',
+  OUTCOME = 'OUTCOME',
   ACTIVATION = 'ACTIVATION',
   CASE_CREATED = 'CASE_CREATED',
 }

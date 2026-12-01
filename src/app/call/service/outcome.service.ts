@@ -22,11 +22,17 @@ import {
   PaymentStatus,
 } from '@on/app/payment/types/index.interface';
 import { TaskRepository } from '@on/app/task/repository/task.repository';
+import { formatDateNG } from '@on/helpers/date';
 
 import { CallLog } from '../model/call-log.model';
 import { CallOutcomeDocument } from '../model/call-outcome.model';
 import { CallOutcomeRepository } from '../repository/call-outcome.repository copy';
-import { CallDisposition, ConversationOutcome, IHandleOutcome } from '../types/index.interface';
+import {
+  CallDisposition,
+  ConversationOutcome,
+  IHandleOutcome,
+  ScheduledOutcomeMessage,
+} from '../types/index.interface';
 import {
   IAlreadyPaid,
   ICallBackLater,
@@ -45,6 +51,7 @@ type OutcomeHandler = (
   data: Record<string, any> | any,
   outcome?: CallOutcomeDocument,
 ) => Promise<void>;
+
 @Injectable()
 export class OutcomeService extends OutcomeUtilsService {
   readonly logger = new Logger(OutcomeService.name);
@@ -341,6 +348,19 @@ export class OutcomeService extends OutcomeUtilsService {
       },
     });
 
+    const outcomeMessagePayload: ScheduledOutcomeMessage = {
+      callCase,
+      log,
+      templateId: 'M03',
+      dedupeKey: `M03:${String(log._id)}`,
+      data: {
+        AMOUNT: Number(data.promisedAmount),
+        DATE: data.promisedDate,
+      },
+    };
+
+    await this.createOutcomeMessageSchedule(outcomeMessagePayload);
+
     await this.createMessageSchedule(callCase, call.day + 1, new Date(), MessageType.RECOVERY);
   }
 
@@ -412,6 +432,15 @@ export class OutcomeService extends OutcomeUtilsService {
         },
       },
     );
+
+    const outcomeMessagePayload: ScheduledOutcomeMessage = {
+      callCase,
+      log,
+      templateId: 'M06',
+      dedupeKey: `M06:${String(log._id)}`,
+    };
+
+    await this.createOutcomeMessageSchedule(outcomeMessagePayload);
 
     await this.createTask({
       callCase,
@@ -489,6 +518,15 @@ export class OutcomeService extends OutcomeUtilsService {
       },
     );
 
+    const outcomeMessagePayload: ScheduledOutcomeMessage = {
+      callCase,
+      log,
+      templateId: 'M08',
+      dedupeKey: `M08:${String(log._id)}`,
+    };
+
+    await this.createOutcomeMessageSchedule(outcomeMessagePayload);
+
     await this.createTask({
       callCase,
       title: 'Verify reported payment',
@@ -532,6 +570,20 @@ export class OutcomeService extends OutcomeUtilsService {
         },
       },
     );
+
+    const outcomeMessagePayload: ScheduledOutcomeMessage = {
+      callCase,
+      log,
+      templateId: 'M14',
+      dedupeKey: `M14:${String(log._id)}`,
+      data: {
+        CALLBACK_DATE_TIME: `${formatDateNG(data.callbackDate)}${
+          data.specificTime ? ` at ${data.specificTime}` : data.timeWindow ? ` (${data.timeWindow})` : ''
+        }`,
+      },
+    };
+
+    await this.createOutcomeMessageSchedule(outcomeMessagePayload);
 
     await this.createCallSchedule(callCase, call.day + 1, new Date(data.callbackDate));
 
@@ -650,6 +702,15 @@ export class OutcomeService extends OutcomeUtilsService {
         },
       },
     );
+
+    const outcomeMessagePayload: ScheduledOutcomeMessage = {
+      callCase,
+      log,
+      templateId: 'M07',
+      dedupeKey: `M07:${String(log._id)}`,
+    };
+
+    await this.createOutcomeMessageSchedule(outcomeMessagePayload);
 
     await this.createTask({
       callCase,
