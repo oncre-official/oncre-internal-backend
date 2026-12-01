@@ -361,6 +361,11 @@ export class OutcomeService extends OutcomeUtilsService {
 
     await this.createOutcomeMessageSchedule(outcomeMessagePayload);
 
+    const config = this.getRecoveryConfig(callCase.classification);
+    const nextCallDay = this.getNextDay(config?.calls ?? [], call.day);
+
+    if (nextCallDay !== null) await this.createCallSchedule(callCase, nextCallDay, new Date());
+
     await this.createMessageSchedule(callCase, call.day + 1, new Date(), MessageType.RECOVERY);
   }
 
@@ -441,6 +446,11 @@ export class OutcomeService extends OutcomeUtilsService {
     };
 
     await this.createOutcomeMessageSchedule(outcomeMessagePayload);
+
+    const config = this.getRecoveryConfig(callCase.classification);
+    const nextCallDay = this.getNextDay(config?.calls ?? [], call.day);
+
+    if (nextCallDay !== null) await this.createCallSchedule(callCase, nextCallDay, new Date());
 
     await this.createTask({
       callCase,
@@ -526,6 +536,11 @@ export class OutcomeService extends OutcomeUtilsService {
     };
 
     await this.createOutcomeMessageSchedule(outcomeMessagePayload);
+
+    const config = this.getRecoveryConfig(callCase.classification);
+    const nextCallDay = this.getNextDay(config?.calls ?? [], call.day);
+
+    if (nextCallDay !== null) await this.createCallSchedule(callCase, nextCallDay, new Date());
 
     await this.createTask({
       callCase,
