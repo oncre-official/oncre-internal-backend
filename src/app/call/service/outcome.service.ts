@@ -169,7 +169,7 @@ export class OutcomeService extends OutcomeUtilsService {
         break;
 
       case CallDisposition.NO_ANSWER:
-        await this.handleNoAnswer(call, callCase);
+        await this.handleNoAnswer(call, callCase, log);
         break;
 
       case CallDisposition.SWITCHED_OFF:
@@ -197,10 +197,19 @@ export class OutcomeService extends OutcomeUtilsService {
     await this.cases.findOneAndUpdate({ _id: callCase._id }, { $set: update });
   }
 
-  private async handleNoAnswer(call: Call, callCase: Case): Promise<void> {
+  private async handleNoAnswer(call: Call, callCase: Case, log: CallLog): Promise<void> {
     if (this.isCaseInactive(callCase)) return;
 
     await this.updateRecoveryState(callCase, 'UNREACHABLE');
+
+    const outcomeMessagePayload: ScheduledOutcomeMessage = {
+      callCase,
+      log,
+      templateId: 'M02',
+      dedupeKey: `M02:${String(log._id)}`,
+    };
+
+    await this.createOutcomeMessageSchedule(outcomeMessagePayload);
 
     await this.reschedule(callCase, call.day);
   }
@@ -221,15 +230,22 @@ export class OutcomeService extends OutcomeUtilsService {
       );
     }
 
+    const outcomeMessagePayload: ScheduledOutcomeMessage = {
+      callCase,
+      log,
+      templateId: 'M02',
+      dedupeKey: `M02:${String(log._id)}`,
+    };
+
+    await this.createOutcomeMessageSchedule(outcomeMessagePayload);
+
     await this.reschedule(callCase, call.day);
   }
 
   private async handleWrongNumber(call: Call, callCase: Case, log: CallLog): Promise<void> {
     const details = log.wrongNumberDetails;
 
-    if (!details) {
-      throw new BadRequestException('Wrong number details are required.');
-    }
+    if (!details) throw new BadRequestException('Wrong number details are required.');
 
     await this.updateRecoveryState(callCase, 'CONTACT_UNVERIFIED');
 
