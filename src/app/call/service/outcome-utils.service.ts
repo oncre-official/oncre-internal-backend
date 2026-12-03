@@ -38,8 +38,8 @@ export class OutcomeUtilsService {
    * PUBLIC METHODS
    */
 
-  public async createCallSchedule(recoveryCase: any, day: number, baseDate: Date): Promise<void> {
-    const scheduledFor = this.getScheduledDate(baseDate, day);
+  public async createCallSchedule(recoveryCase: any, day: number, baseDate: Date, useExactDate = false): Promise<void> {
+    const scheduledFor = useExactDate ? new Date(baseDate) : this.getScheduledDate(baseDate, day);
 
     await this.call.findOneAndCreate(
       { caseId: recoveryCase._id, day },

@@ -621,7 +621,7 @@ export class OutcomeService extends OutcomeUtilsService {
 
     await this.createOutcomeMessageSchedule(outcomeMessagePayload);
 
-    await this.createCallSchedule(callCase, call.day + 1, new Date(data.callbackDate));
+    await this.createCallSchedule(callCase, call.day, new Date(data.callbackDate), true);
 
     await this.createCallbackTask(
       callCase,
