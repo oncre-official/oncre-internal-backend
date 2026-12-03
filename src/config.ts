@@ -11,7 +11,7 @@ export const config = {
     baseUrl: process.env.BASE_URL || 'https://6ebe-102-89-22-248.ngrok-free.app',
     env: process.env.ENV || 'development',
     isProd,
-    officialNumber: process.env.ONCRE_OFFICIAL_NUMBER ?? '+234 903 234 2093',
+    officialNumber: process.env.ONCRE_OFFICIAL_NUMBER ?? '07127099778',
     curreny: process.env.ONCRE_CURRENCY ?? 'NGN',
     webBaseUrl: isProd ? 'https://onbuffah.com/app/repayment' : 'https://staging.onbuffah.com/app/repayment',
   },
