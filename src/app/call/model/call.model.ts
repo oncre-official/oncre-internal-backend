@@ -5,6 +5,7 @@ import { Document, HydratedDocument, Schema as MongooseSchema, Types } from 'mon
 
 import { Case } from '@on/app/case/model/case.model';
 import { RecoveryClassification } from '@on/app/case/types/index.interface';
+import { Customer } from '@on/app/customer/model/customer.model';
 
 import { ICall } from '../types/call.interface';
 import { CallScheduleStatus } from '../types/index.interface';
@@ -76,6 +77,9 @@ export class Call extends Document implements ICall {
    */
   @ApiHideProperty()
   case: Case;
+
+  @ApiHideProperty()
+  customer: Customer;
 }
 
 export const CallSchema = SchemaFactory.createForClass(Call);
