@@ -25,24 +25,58 @@ export class CallService {
   async find(query: QueryCallDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
     const { search } = query;
 
-    const joinPipeline = joinPipelineQuery({
+    const { query: filter, queryAfterJoins } = requestJoinFilter(query, {
+      convertToRegex: false,
+      relationFields: {
+        engine: 'call.engine',
+        outcome: 'outcome.outcome',
+      },
+    });
+
+    const hasJoinFilters = Object.keys(queryAfterJoins).length > 0;
+
+    const pipeline = joinPipelineQuery({
       search,
       fields: [],
-      query,
-      joins: [],
+      query: filter,
+      queryAfterJoins,
+      joins: [
+        {
+          from: 'customers',
+          localField: 'customerId',
+          foreignField: '_id',
+          as: 'customer',
+          searchFields: ['name', 'phone', 'address'],
+        },
+        {
+          from: 'cases',
+          localField: 'caseId',
+          foreignField: '_id',
+          as: 'case',
+          searchFields: ['classification', 'caseId'],
+        },
+      ],
     });
 
     const strategies = {
-      search: () => this.call.aggregateAndCount(joinPipeline, { aggregate: { skip, limit } }),
+      search: () => this.call.aggregateAndCount(pipeline, { aggregate: { skip, limit } }),
+      relation: () =>
+        this.callLog.aggregateAndCount(pipeline, {
+          aggregate: { skip, limit },
+        }),
       normal: () =>
         this.call.findAndCount(query, {
           aggregate: { skip, limit },
-          populate: [{ path: 'case' }],
+          populate: [{ path: 'case' }, { path: 'customer' }],
           sort: { createdAt: -1 },
         }),
     };
 
-    const data = search ? await strategies.search() : await strategies.normal();
+    const data = search
+      ? await strategies.search()
+      : hasJoinFilters
+        ? await strategies.relation()
+        : await strategies.normal();
 
     return { data, message: 'calls successfully fetched' };
   }
@@ -85,7 +119,7 @@ export class CallService {
           localField: 'caseId',
           foreignField: '_id',
           as: 'case',
-          searchFields: ['classification'],
+          searchFields: ['classification', 'caseId'],
         },
         {
           from: 'calls',
