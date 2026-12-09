@@ -14,6 +14,9 @@ export class QueryTaskDto extends QueryDto {
   customerId?: string;
 
   @ApiPropertyOptional()
+  agentId?: string;
+
+  @ApiPropertyOptional()
   day?: number;
 
   @ApiPropertyOptional({ enum: RecoveryClassification })

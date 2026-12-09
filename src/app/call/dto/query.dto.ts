@@ -16,6 +16,9 @@ export class QueryCallDto extends QueryDto {
   customerId?: string;
 
   @ApiPropertyOptional()
+  agentId?: string;
+
+  @ApiPropertyOptional()
   day?: number;
 }
 
@@ -31,6 +34,9 @@ export class QueryCallLogDto extends QueryDto {
 
   @ApiPropertyOptional()
   customerId?: string;
+
+  @ApiPropertyOptional()
+  agentId?: string;
 
   @ApiPropertyOptional()
   day?: number;
