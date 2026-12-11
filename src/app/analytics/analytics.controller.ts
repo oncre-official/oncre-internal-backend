@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags, ApiUnprocessableEntityResponse } from '@nestjs/swagger';
 
 import { ErrorResponse, JsonResponse } from '@on/handlers/responses';
@@ -33,6 +33,91 @@ export class AnalyticsController {
   async overview(@Query() query: AnalyticsQueryDto, @Res() res: Response, @Req() req: Request): Promise<ResponseDTO> {
     try {
       const response = await this.analyticsService.overview(query);
+
+      return JsonResponse(res, response);
+    } catch (error) {
+      return ErrorResponse(res, error, req);
+    }
+  }
+
+  /**
+   * CALL/OUTCOME COLLECTION
+   */
+
+  @ApiOperation({
+    summary: 'Call outcome overview',
+    description:
+      'Summary cards, outcome distribution (pie), per-outcome amount/count/share, merchant vs financial institution and the outcome table',
+  })
+  @ApiOkResponse({ description: 'Call outcome overview successful' })
+  @Get('call-outcomes/overview')
+  async callOutcomeOverview(
+    @Query() query: AnalyticsQueryDto,
+    @Res() res: Response,
+    @Req() req: Request,
+  ): Promise<ResponseDTO> {
+    try {
+      const response = await this.analyticsService.callOutcomeOverview(query);
+
+      return JsonResponse(res, response);
+    } catch (error) {
+      return ErrorResponse(res, error, req);
+    }
+  }
+
+  @ApiOperation({
+    summary: 'Call outcomes',
+    description: 'Bar chart of conversation outcomes (call outcomes) and call dispositions (call logs)',
+  })
+  @ApiOkResponse({ description: 'Call outcomes successful' })
+  @Get('call-outcomes')
+  async callOutcomes(
+    @Query() query: AnalyticsQueryDto,
+    @Res() res: Response,
+    @Req() req: Request,
+  ): Promise<ResponseDTO> {
+    try {
+      const response = await this.analyticsService.callOutcomeBreakdown(query);
+
+      return JsonResponse(res, response);
+    } catch (error) {
+      return ErrorResponse(res, error, req);
+    }
+  }
+
+  @ApiOperation({
+    summary: 'Call queue overview',
+    description: 'Daily call queue (total / merchant / financial institution), all scheduled calls and all messages',
+  })
+  @ApiOkResponse({ description: 'Call queue overview successful' })
+  @Get('calls/overview')
+  async callQueueOverview(
+    @Query() query: AnalyticsQueryDto,
+    @Res() res: Response,
+    @Req() req: Request,
+  ): Promise<ResponseDTO> {
+    try {
+      const response = await this.analyticsService.callQueueOverview(query);
+
+      return JsonResponse(res, response);
+    } catch (error) {
+      return ErrorResponse(res, error, req);
+    }
+  }
+
+  @ApiOperation({
+    summary: 'Call log overview',
+    description: 'Call logs (total / merchant / financial institution), callers, disputes and logs per disposition',
+  })
+  @ApiOkResponse({ description: 'Call log overview successful' })
+  @Get('call-logs/overview')
+  async callLogOverview(
+    @Query() query: AnalyticsQueryDto,
+    @Res() res: Response,
+    @Req() req: Request,
+  ): Promise<ResponseDTO> {
+    try {
+      const response = await this.analyticsService.callLogOverview(query);
 
       return JsonResponse(res, response);
     } catch (error) {
@@ -110,30 +195,6 @@ export class AnalyticsController {
   ): Promise<ResponseDTO> {
     try {
       const response = await this.analyticsService.caseAssignment(query);
-
-      return JsonResponse(res, response);
-    } catch (error) {
-      return ErrorResponse(res, error, req);
-    }
-  }
-
-  /**
-   * CALL/OUTCOME COLLECTION
-   */
-
-  @ApiOperation({
-    summary: 'Call outcomes',
-    description: 'Bar chart of conversation outcomes (call outcomes) and call dispositions (call logs)',
-  })
-  @ApiOkResponse({ description: 'Call outcomes successful' })
-  @Get('call-outcomes')
-  async callOutcomes(
-    @Query() query: AnalyticsQueryDto,
-    @Res() res: Response,
-    @Req() req: Request,
-  ): Promise<ResponseDTO> {
-    try {
-      const response = await this.analyticsService.callOutcomeBreakdown(query);
 
       return JsonResponse(res, response);
     } catch (error) {

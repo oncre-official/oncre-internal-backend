@@ -2,35 +2,50 @@ import { Injectable } from '@nestjs/common';
 import { ObjectId } from 'mongodb';
 
 import { CallLogRepository } from '@on/app/call/repository/call-log.repository';
-import { CallDisposition, ConversationOutcome } from '@on/app/call/types/index.interface';
+import { CallDisposition, CallScheduleStatus, ConversationOutcome } from '@on/app/call/types/index.interface';
 import { CaseRepository } from '@on/app/case/repository/case.repository';
-import { NigerianZone } from '@on/app/case/types/index.interface';
+import { NigerianZone, RecoveryClassification } from '@on/app/case/types/index.interface';
 import { MerchantRepository } from '@on/app/merchant/repository/merchant.repository';
 import { MerchantType } from '@on/app/merchant/types/index.interface';
 import { StaffRepository } from '@on/app/staff/repository/staff.repository';
 import { ServiceResponse } from '@on/utils/types';
 
 import { CallOutcomeRepository } from '../call/repository/call-outcome.repository copy';
+import { CallRepository } from '../call/repository/call.repository';
+import { DisputeRepository } from '../case/repository/dispute.repository';
 import { AuditLogRepository } from '../log/repository/audit-log.repository';
+import { MessageRepository } from '../message/repository/message.repository';
+import { TaskRepository } from '../task/repository/task.repository';
 
 import {
   ACTIVE_CASE_STATUSES,
   DAY_IN_MS,
   DEBT_AGE_BUCKETS,
   DEFAULT_TREND_MONTHS,
+  DISPUTE_REFUSAL_OUTCOMES,
   FINANCIAL_INSTITUTION_TYPE,
+  OUTCOME_AMOUNT_FIELD,
+  OUTCOME_CATEGORIES,
+  OUTCOME_META,
+  PROMISE_OUTCOMES,
+  SETTLEMENT_OUTCOMES,
   STAFF_COLLECTION,
+  UNANSWERED_DISPOSITIONS,
   UNASSIGNED_ZONE,
 } from './constants/index';
 import { AnalyticsQueryDto } from './dto/query.dto';
 import { buildDateFilter, buildScopedFilter, fillCounts, percentage, round2 } from './helpers/filter';
 import {
   IAnalyticsOverview,
+  ICallLogOverview,
   ICallOutcomeAnalytics,
+  ICallOutcomeOverview,
+  ICallQueueOverview,
   ICaseAssignmentAnalytics,
   ICaseAssignmentSegment,
   IDebtAging,
   IFinancialInstitutionOverview,
+  IOutcomeRow,
   IRecoveryVsOutstanding,
   IZoneDebt,
 } from './type/index.interface';
@@ -39,8 +54,12 @@ import {
 export class AnalyticsService {
   constructor(
     private readonly cases: CaseRepository,
-    private readonly merchants: MerchantRepository,
+    private readonly calls: CallRepository,
     private readonly staff: StaffRepository,
+    private readonly tasks: TaskRepository,
+    private readonly messages: MessageRepository,
+    private readonly disputes: DisputeRepository,
+    private readonly merchants: MerchantRepository,
     private readonly auditLogs: AuditLogRepository,
     private readonly callLogs: CallLogRepository,
     private readonly callOutcomes: CallOutcomeRepository,
@@ -331,9 +350,250 @@ export class AnalyticsService {
     };
   }
 
+  async callQueueOverview(query: AnalyticsQueryDto): Promise<ServiceResponse<ICallQueueOverview>> {
+    const scoped = buildScopedFilter(query);
+    const merchantFilter = scoped.merchantId ? { merchantId: scoped.merchantId } : {};
+
+    const institutionIds = await this.institutionIds();
+
+    const [queueRows, totalScheduledCalls, totalMessages, [taskStats]] = await Promise.all([
+      this.calls.aggregate([
+        {
+          $match: {
+            ...merchantFilter,
+            scheduledFor: { $lte: new Date() },
+            status: { $ne: CallScheduleStatus.COMPLETED },
+          },
+        },
+        { $group: { _id: '$engine', count: { $sum: 1 } } },
+      ]),
+      this.calls.count(scoped),
+      this.messages.count(scoped),
+      this.tasks.aggregate([
+        { $match: scoped },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: 1 },
+            financialInstitution: { $sum: { $cond: [{ $in: ['$merchantId', institutionIds] }, 1, 0] } },
+          },
+        },
+      ]),
+    ]);
+
+    const totalTasks = taskStats?.total || 0;
+    const fiTasks = taskStats?.financialInstitution || 0;
+
+    const countFor = (engine: RecoveryClassification) => queueRows.find((row: any) => row._id === engine)?.count || 0;
+
+    return {
+      data: {
+        dailyQueue: {
+          total: queueRows.reduce((sum: number, row: any) => sum + row.count, 0),
+          merchant: countFor(RecoveryClassification.MERCHANT),
+          financialInstitution: countFor(RecoveryClassification.FINANCIAL_INSTITUTION),
+        },
+        totalScheduledCalls,
+        totalMessages,
+        totalTasks,
+        tasks: { total: totalTasks, merchant: totalTasks - fiTasks, financialInstitution: fiTasks },
+      },
+      message: 'call queue overview successfully fetched',
+    };
+  }
+
+  async callLogOverview(query: AnalyticsQueryDto): Promise<ServiceResponse<ICallLogOverview>> {
+    const institutionIds = await this.institutionIds();
+    const match = buildScopedFilter(query);
+
+    const [[result], totalDisputes] = await Promise.all([
+      this.callLogs.aggregate([
+        { $match: match },
+        { $project: { agentId: 1, disposition: 1, isFI: { $in: ['$merchantId', institutionIds] } } },
+        {
+          $facet: {
+            byDisposition: [
+              {
+                $group: {
+                  _id: '$disposition',
+                  total: { $sum: 1 },
+                  financialInstitution: { $sum: { $cond: ['$isFI', 1, 0] } },
+                },
+              },
+            ],
+            callers: [{ $match: { agentId: { $ne: null } } }, { $group: { _id: '$agentId' } }, { $count: 'count' }],
+          },
+        },
+      ]),
+      this.disputes.count(match),
+    ]);
+
+    const rows = result?.byDisposition || [];
+    const byKey = new Map(rows.map((row: any) => [String(row._id ?? 'unknown'), row]));
+    const keys: string[] = Object.values(CallDisposition);
+    const extras = [...byKey.keys()].filter((key: any) => !keys.includes(key));
+
+    const byDisposition = [...keys, ...extras].map((key) => {
+      const row: any = byKey.get(key);
+      const total = row?.total || 0;
+      const financialInstitution = row?.financialInstitution || 0;
+
+      return { key, total, merchant: total - financialInstitution, financialInstitution };
+    });
+
+    const total = byDisposition.reduce((sum, row) => sum + row.total, 0);
+    const financialInstitution = byDisposition.reduce((sum, row) => sum + row.financialInstitution, 0);
+
+    return {
+      data: {
+        totalCallLogs: total,
+        totalCallers: result?.callers?.[0]?.count || 0,
+        totalDisputes,
+        callLogs: { total, merchant: total - financialInstitution, financialInstitution },
+        byDisposition,
+      },
+      message: 'call log overview successfully fetched',
+    };
+  }
+
+  async callOutcomeOverview(query: AnalyticsQueryDto): Promise<ServiceResponse<ICallOutcomeOverview>> {
+    const institutionIds = await this.institutionIds();
+    const match = buildScopedFilter(query);
+
+    const [[logStats], outcomeRows] = await Promise.all([
+      this.callLogs.aggregate([
+        { $match: match },
+        {
+          $group: {
+            _id: null,
+            totalCalls: { $sum: 1 },
+            contacted: { $sum: { $cond: [{ $eq: ['$identityConfirmed', true] }, 1, 0] } },
+            unanswered: { $sum: { $cond: [{ $in: ['$disposition', UNANSWERED_DISPOSITIONS] }, 1, 0] } },
+          },
+        },
+      ]),
+      this.callOutcomes.aggregate([
+        { $match: match },
+        {
+          $project: {
+            outcome: 1,
+            caseId: 1,
+            merchantId: 1,
+            isFI: { $in: ['$merchantId', institutionIds] },
+            amount: { $ifNull: [OUTCOME_AMOUNT_FIELD, 0] },
+          },
+        },
+        // one row per (outcome, case) so a case's balance is only counted once per outcome
+        {
+          $group: {
+            _id: { outcome: '$outcome', caseId: '$caseId' },
+            calls: { $sum: 1 },
+            fiCalls: { $sum: { $cond: ['$isFI', 1, 0] } },
+            amount: { $sum: '$amount' },
+            merchantId: { $first: '$merchantId' },
+          },
+        },
+        {
+          $lookup: {
+            from: 'cases',
+            let: { caseId: '$_id.caseId' },
+            pipeline: [{ $match: { $expr: { $eq: ['$_id', '$$caseId'] } } }, { $project: { outstandingBalance: 1 } }],
+            as: 'case',
+          },
+        },
+        {
+          $group: {
+            _id: '$_id.outcome',
+            totalCalls: { $sum: '$calls' },
+            fiCalls: { $sum: '$fiCalls' },
+            committedAmount: { $sum: '$amount' },
+            cases: { $sum: 1 },
+            organisations: { $addToSet: '$merchantId' },
+            portfolio: { $sum: { $ifNull: [{ $arrayElemAt: ['$case.outstandingBalance', 0] }, 0] } },
+          },
+        },
+        { $addFields: { organisations: { $size: '$organisations' } } },
+      ]),
+    ]);
+
+    const totalCalls = logStats?.totalCalls || 0;
+    const contacted = logStats?.contacted || 0;
+    const unanswered = logStats?.unanswered || 0;
+    const totalOutcomes = outcomeRows.reduce((sum: number, row: any) => sum + row.totalCalls, 0);
+
+    const byOutcome = new Map(outcomeRows.map((row: any) => [String(row._id ?? 'unknown'), row]));
+    const keys: string[] = Object.values(ConversationOutcome);
+    const extras = [...byOutcome.keys()].filter((key: any) => !keys.includes(key));
+
+    const outcomes: IOutcomeRow[] | any[] = [...keys, ...extras].map((key: any) => {
+      const row: any = byOutcome.get(key);
+      const meta = OUTCOME_META[key];
+      const calls = row?.totalCalls || 0;
+      const fiCalls = row?.fiCalls || 0;
+
+      return {
+        key,
+        label: meta?.label || key,
+        description: meta?.description || '',
+        category: meta?.category || 'answered',
+        totalCalls: calls,
+        share: percentage(calls, totalOutcomes),
+        merchantCalls: calls - fiCalls,
+        financialInstitutionCalls: fiCalls,
+        cases: row?.cases || 0,
+        organisations: row?.organisations || 0,
+        portfolio: round2(row?.portfolio),
+        committedAmount: round2(row?.committedAmount),
+      };
+    });
+
+    const sumWhere = (list: string[], field: 'totalCalls' | 'committedAmount') =>
+      outcomes.filter((row) => list.includes(row.key)).reduce((sum, row) => sum + row[field], 0);
+
+    const promised = round2(sumWhere(PROMISE_OUTCOMES, 'committedAmount'));
+    const settled = round2(sumWhere(SETTLEMENT_OUTCOMES, 'committedAmount'));
+    const disputeOrRefusal = sumWhere(DISPUTE_REFUSAL_OUTCOMES, 'totalCalls');
+
+    const categoryCounts = OUTCOME_CATEGORIES.map(({ key, label }) => ({
+      key,
+      label,
+      count:
+        key === 'noAnswer'
+          ? unanswered
+          : outcomes.filter((row) => row.category === key).reduce((sum, row) => sum + row.totalCalls, 0),
+    }));
+    const distributionTotal = categoryCounts.reduce((sum, row) => sum + row.count, 0);
+
+    return {
+      data: {
+        summary: {
+          totalCalls,
+          totalOutcomes,
+          effectiveContactRate: percentage(contacted, totalCalls),
+          contactedCalls: contacted,
+          promiseAndSettlement: {
+            promised,
+            settled,
+            total: round2(promised + settled),
+            count: sumWhere([...PROMISE_OUTCOMES, ...SETTLEMENT_OUTCOMES], 'totalCalls'),
+          },
+          unansweredOrOff: { count: unanswered, rate: percentage(unanswered, totalCalls) },
+          disputeOrRefusal: { count: disputeOrRefusal, rate: percentage(disputeOrRefusal, totalOutcomes) },
+        },
+        distribution: categoryCounts.map((row) => ({ ...row, percentage: percentage(row.count, distributionTotal) })),
+        outcomes,
+      },
+      message: 'call outcome overview successfully fetched',
+    };
+  }
+
   /**
    * PRIVATE METHODS
    */
+
+  private async institutionIds(): Promise<ObjectId[]> {
+    return this.merchants.distinct('_id', { type: FINANCIAL_INSTITUTION_TYPE });
+  }
 
   private monthsBetween(start: Date, end: Date): { year: number; month: number }[] {
     const months: { year: number; month: number }[] = [];

@@ -1,3 +1,4 @@
+import { CallDisposition, ConversationOutcome } from '@on/app/call/types/index.interface';
 import { CaseStatus } from '@on/app/case/types/index.interface';
 import { MerchantType } from '@on/app/merchant/types/index.interface';
 
@@ -45,3 +46,73 @@ export const DEBT_AGE_BUCKETS = [
 ] as const;
 
 export const DAY_IN_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Business rules for the call analytics. Check the enum members below against your
+ * real CallDisposition / ConversationOutcome enums — a wrong name fails at compile time.
+ */
+
+// Call-log dispositions that count as "unanswered / switched off"
+export const UNANSWERED_DISPOSITIONS: CallDisposition[] = [CallDisposition.NO_ANSWER, CallDisposition.SWITCHED_OFF];
+
+// Outcomes whose `data` carries an amount the debtor committed to pay
+export const PROMISE_OUTCOMES: ConversationOutcome[] = [
+  ConversationOutcome.PROMISE_TO_PAY,
+  ConversationOutcome.PART_PAYMENT_AGREED,
+];
+
+// Outcomes whose `data` carries an amount the debtor says is already settled
+export const SETTLEMENT_OUTCOMES: ConversationOutcome[] = [ConversationOutcome.ALREADY_PAID];
+
+// Outcomes counted under "dispute / refusal"
+export const DISPUTE_REFUSAL_OUTCOMES: ConversationOutcome[] = [
+  ConversationOutcome.DEBTOR_DISPUTES,
+  ConversationOutcome.REFUSED_TO_PAY,
+];
+
+// Where the promised / settled amount lives on a call outcome document
+export const OUTCOME_AMOUNT_FIELD = '$data.amount';
+
+export type OutcomeCategory = 'answered' | 'pending' | 'dispute' | 'noAnswer';
+
+// Pie chart slices. `noAnswer` is filled from call logs (UNANSWERED_DISPOSITIONS), the rest from call outcomes.
+export const OUTCOME_CATEGORIES: { key: OutcomeCategory; label: string }[] = [
+  { key: 'answered', label: 'Answered' },
+  { key: 'pending', label: 'Pending' },
+  { key: 'dispute', label: 'Dispute / Refusal' },
+  { key: 'noAnswer', label: 'No answer / Switched off' },
+];
+
+// Label, description (for the outcome table) and pie category for each conversation outcome
+export const OUTCOME_META: Record<string, { label: string; description: string; category: OutcomeCategory }> | any = {
+  [ConversationOutcome.PROMISE_TO_PAY]: {
+    label: 'Promise to pay',
+    description: 'Debtor committed to pay the balance by an agreed date',
+    category: 'answered',
+  },
+  [ConversationOutcome.PART_PAYMENT_AGREED]: {
+    label: 'Part payment agreed',
+    description: 'Debtor agreed to pay part of the balance or pay in instalments',
+    category: 'answered',
+  },
+  [ConversationOutcome.ALREADY_PAID]: {
+    label: 'Already paid',
+    description: 'Debtor claims the debt has already been settled',
+    category: 'answered',
+  },
+  [ConversationOutcome.CALL_BACK_LATER]: {
+    label: 'Callback requested',
+    description: 'Debtor asked to be called back at a later time',
+    category: 'pending',
+  },
+  [ConversationOutcome.REFUSED_TO_PAY]: {
+    label: 'Refused to pay',
+    description: 'Debtor acknowledged the debt but refused to pay',
+    category: 'dispute',
+  },
+  [ConversationOutcome.DEBTOR_DISPUTES]: {
+    label: 'Disputed',
+    description: 'Debtor disputes the debt or the amount owed',
+    category: 'dispute',
+  },
+};
