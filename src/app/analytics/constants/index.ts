@@ -27,6 +27,8 @@ export const ACTIVE_CASE_STATUSES: CaseStatus[] = [
 // How many months the recovered-vs-outstanding chart shows when no startDate is given
 export const DEFAULT_TREND_MONTHS = 12;
 
+export const STAFF_COLLECTION = 'staffs';
+
 // Label used when a case has no zone set
 export const UNASSIGNED_ZONE = 'unassigned';
 

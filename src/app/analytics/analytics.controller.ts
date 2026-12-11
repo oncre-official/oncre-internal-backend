@@ -43,6 +43,7 @@ export class AnalyticsController {
   /**
    * DEBT/CASES COLLECTION
    */
+
   @ApiOperation({
     summary: 'Recovered vs outstanding',
     description: 'Bar chart of amount recovered vs outstanding balance per month (defaults to the last 12 months)',
@@ -88,6 +89,27 @@ export class AnalyticsController {
   async debtByZone(@Query() query: AnalyticsQueryDto, @Res() res: Response, @Req() req: Request): Promise<ResponseDTO> {
     try {
       const response = await this.analyticsService.debtByZone(query);
+
+      return JsonResponse(res, response);
+    } catch (error) {
+      return ErrorResponse(res, error, req);
+    }
+  }
+
+  @ApiOperation({
+    summary: 'Case assignment analytics',
+    description:
+      'Intake, assigned and unassigned cases plus cases per officer, split into standard and financial-institution merchants',
+  })
+  @ApiOkResponse({ description: 'Case assignment analytics successful' })
+  @Get('cases/assignment')
+  async caseAssignment(
+    @Query() query: AnalyticsQueryDto,
+    @Res() res: Response,
+    @Req() req: Request,
+  ): Promise<ResponseDTO> {
+    try {
+      const response = await this.analyticsService.caseAssignment(query);
 
       return JsonResponse(res, response);
     } catch (error) {

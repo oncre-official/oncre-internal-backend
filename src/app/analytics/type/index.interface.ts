@@ -61,6 +61,26 @@ export interface ICallOutcomeAnalytics {
   dispositions: ICountBucket[];
 }
 
+export interface IOfficerAssignment {
+  agentId: string;
+  staffId: string | null;
+  name: string;
+  code: string | null;
+  assignedCases: number;
+}
+
+export interface ICaseAssignmentSegment {
+  intakeCases: number;
+  assignedCases: number;
+  unassignedCases: number;
+  officers: IOfficerAssignment[];
+}
+
+export interface ICaseAssignmentAnalytics {
+  standard: ICaseAssignmentSegment;
+  financialInstitution: ICaseAssignmentSegment;
+}
+
 export interface IFinancialInstitutionOverview {
   totalInstitutions: number;
   totalAccounts: number;
@@ -68,7 +88,7 @@ export interface IFinancialInstitutionOverview {
   totalDebt: number;
   amountRecovered: number;
   amountOutstanding: number;
-  recoveryRate: number;
+  recoveryRate: number; // percentage, 0 - 100
   assignedCases: number;
   unassignedCases: number;
 }

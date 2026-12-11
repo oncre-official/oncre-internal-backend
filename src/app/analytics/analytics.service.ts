@@ -19,6 +19,7 @@ import {
   DEBT_AGE_BUCKETS,
   DEFAULT_TREND_MONTHS,
   FINANCIAL_INSTITUTION_TYPE,
+  STAFF_COLLECTION,
   UNASSIGNED_ZONE,
 } from './constants/index';
 import { AnalyticsQueryDto } from './dto/query.dto';
@@ -26,6 +27,8 @@ import { buildDateFilter, buildScopedFilter, fillCounts, percentage, round2 } fr
 import {
   IAnalyticsOverview,
   ICallOutcomeAnalytics,
+  ICaseAssignmentAnalytics,
+  ICaseAssignmentSegment,
   IDebtAging,
   IFinancialInstitutionOverview,
   IRecoveryVsOutstanding,
@@ -257,6 +260,74 @@ export class AnalyticsService {
         unassignedCases: totalAccounts - assignedCases,
       },
       message: 'financial institution overview successfully fetched',
+    };
+  }
+
+  async caseAssignment(query: AnalyticsQueryDto): Promise<ServiceResponse<ICaseAssignmentAnalytics>> {
+    const institutionIds: ObjectId[] = await this.merchants.distinct('_id', { type: FINANCIAL_INSTITUTION_TYPE });
+
+    const [result] = await this.cases.aggregate([
+      { $match: buildScopedFilter(query) },
+      {
+        $project: { agentId: 1, isFI: { $in: ['$merchantId', institutionIds] } },
+      },
+      {
+        $facet: {
+          summary: [
+            {
+              $group: {
+                _id: '$isFI',
+                intakeCases: { $sum: 1 },
+                assignedCases: { $sum: { $cond: [{ $ifNull: ['$agentId', false] }, 1, 0] } },
+              },
+            },
+          ],
+          officers: [
+            { $match: { agentId: { $ne: null } } },
+            { $group: { _id: { isFI: '$isFI', agentId: '$agentId' }, assignedCases: { $sum: 1 } } },
+            {
+              $lookup: {
+                from: STAFF_COLLECTION,
+                let: { agentId: '$_id.agentId' },
+                pipeline: [
+                  { $match: { $expr: { $or: [{ $eq: ['$_id', '$$agentId'] }, { $eq: ['$userId', '$$agentId'] }] } } },
+                  { $project: { firstName: 1, lastName: 1, code: 1 } },
+                  { $limit: 1 },
+                ],
+                as: 'staff',
+              },
+            },
+            { $unwind: { path: '$staff', preserveNullAndEmptyArrays: true } },
+            { $sort: { assignedCases: -1 } },
+          ],
+        },
+      },
+    ]);
+
+    const buildSegment = (isFI: boolean): ICaseAssignmentSegment => {
+      const summary = result?.summary?.find((row: any) => row._id === isFI);
+      const intakeCases = summary?.intakeCases || 0;
+      const assignedCases = summary?.assignedCases || 0;
+
+      const officers = (result?.officers || [])
+        .filter((row: any) => row._id.isFI === isFI)
+        .map((row: any) => ({
+          agentId: String(row._id.agentId),
+          staffId: row.staff?._id ? String(row.staff._id) : null,
+          name: row.staff ? `${row.staff.firstName ?? ''} ${row.staff.lastName ?? ''}`.trim() : 'Unknown officer',
+          code: row.staff?.code ?? null,
+          assignedCases: row.assignedCases,
+        }));
+
+      return { intakeCases, assignedCases, unassignedCases: intakeCases - assignedCases, officers };
+    };
+
+    return {
+      data: {
+        standard: buildSegment(false),
+        financialInstitution: buildSegment(true),
+      },
+      message: 'case assignment analytics successfully fetched',
     };
   }
 
