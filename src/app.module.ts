@@ -4,6 +4,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { ScheduleModule } from '@nestjs/schedule';
 
 import { AdminModule } from './app/admin/admin.module';
+import { AnalyticsModule } from './app/analytics/analytics.module';
 import { AuthModule } from './app/auth/auth.module';
 import { CallModule } from './app/call/call.module';
 import { CaseModule } from './app/case/case.module';
@@ -39,6 +40,7 @@ import { HttpExceptionFilter } from './handlers/exceptions/http-exception.filter
     CronModule,
     TaskModule,
     PaymentModule,
+    AnalyticsModule,
     ScheduleModule.forRoot(),
   ],
   controllers: [AppController],
