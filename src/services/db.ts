@@ -1,9 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Connection } from 'mongoose';
 
 @Injectable()
-export class DatabaseService {
+export class DatabaseService implements OnModuleInit {
   private readonly logger = new Logger(DatabaseService.name);
 
   private isReplicaSet = false;
@@ -12,6 +12,14 @@ export class DatabaseService {
     @InjectConnection()
     private readonly connection: Connection,
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    await this.checkReplicaSetStatus();
+  }
+
+  get transactionsEnabled(): boolean {
+    return this.isReplicaSet;
+  }
 
   async transaction<T>(callback: (session: ClientSession) => Promise<T>): Promise<T> {
     if (!this.isReplicaSet) {
@@ -41,12 +49,13 @@ export class DatabaseService {
    * PRIVATE METHODS
    */
 
+  // using hello because replSetGetStatus needs admin rights (fails on atlas)
   private async checkReplicaSetStatus() {
     try {
-      const admin = this.connection?.db?.admin();
-      await admin?.command({ replSetGetStatus: 1 });
+      const reply = await this.connection?.db?.admin().command({ hello: 1 });
 
-      this.isReplicaSet = true;
+      this.isReplicaSet = Boolean(reply?.setName);
+      if (!this.isReplicaSet) this.logger.log('MongoDB is not running as a replica set. Transactions will be disabled');
     } catch (error: any) {
       this.logger.log(`MongoDB is not running as a replica set. Transactions will be disabled, ${error?.message}`);
 

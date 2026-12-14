@@ -38,6 +38,8 @@ export const joinSearchQuery = (searchQuery: IJoinSearchQuery) => {
     const { from, localField, foreignField, as } = join;
 
     pipeline.push({ $lookup: { from, localField, foreignField, as } });
+    // aggregates skip the model's toJSON, so drop the hashes here
+    if (from === 'users') pipeline.push({ $project: { [`${as}.password`]: 0, [`${as}.pin`]: 0 } });
     if (join.unwind !== false) pipeline.push({ $unwind: { path: `$${as}`, preserveNullAndEmptyArrays: true } });
   }
 
@@ -85,6 +87,7 @@ export const joinSearchQueryNested = (searchQuery: IJoinSearchQuery): any[] => {
       const alias = parentAs ? `${parentAs}.${as}` : as;
 
       pipeline.push({ $lookup: { from, localField: local, foreignField, as: alias } });
+      if (from === 'users') pipeline.push({ $project: { [`${alias}.password`]: 0, [`${alias}.pin`]: 0 } });
 
       if (join.unwind !== false) pipeline.push({ $unwind: { path: `$${alias}`, preserveNullAndEmptyArrays: true } });
       if (join.nestedJoins) buildJoins(nestedJoins, alias);

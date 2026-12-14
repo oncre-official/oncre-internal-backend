@@ -3,7 +3,7 @@ import axios, { AxiosInstance } from 'axios';
 
 import { config } from '@on/config';
 
-import { IQoreIdNinVerificationPayload } from './type';
+import { IQoreIdBvnVerificationPayload, IQoreIdFaceVerificationPayload, IQoreIdNinVerificationPayload } from './type';
 
 function maskIdNumber(idNumber: string): string {
   return `${'*'.repeat(Math.max(idNumber.length - 4, 0))}${idNumber.slice(-4)}`;
@@ -68,6 +68,30 @@ export class QoreIdService {
   }
 
   /**
+   * BVN lookup. Response includes the phone on the BVN.
+   */
+  async verifyBvn(idNumber: string, payload: IQoreIdBvnVerificationPayload) {
+    return await this.post(
+      `/v1/ng/identities/bvn-premium/${idNumber}`,
+      payload,
+      'Unable to verify BVN at this time',
+      idNumber,
+    );
+  }
+
+  /**
+   * Selfie vs the BVN photo.
+   */
+  async verifyFaceWithBvn(payload: IQoreIdFaceVerificationPayload) {
+    return await this.post(
+      '/v1/ng/identities/face-verification/bvn',
+      payload,
+      'Unable to verify your face at this time',
+      payload.idNumber,
+    );
+  }
+
+  /**
    * Validate a Nigerian business (CAC) using QoreID.
    */
   async verifyCac(regNumber: string) {
@@ -111,6 +135,31 @@ export class QoreIdService {
   /**
    * PRIVATE METHODS
    */
+
+  private async post(path: string, payload: unknown, failure: string, idNumber: string) {
+    const accessToken = await this.getAccessToken();
+
+    try {
+      const response = await this.axios.post(path, payload, {
+        headers: {
+          accept: 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      return response.data;
+    } catch (error: any) {
+      const message = error?.response?.data?.message ?? failure;
+
+      this.logger.error(
+        `QoreID call ${path.replace(idNumber, maskIdNumber(idNumber))} failed`,
+        error instanceof Error ? error.stack : String(error),
+      );
+
+      throw new BadGatewayException(message);
+    }
+  }
   /**
    * Get QoreID OAuth access token.
    */

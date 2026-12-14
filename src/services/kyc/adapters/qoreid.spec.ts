@@ -1,4 +1,4 @@
-import { parseQoreIdCac, parseQoreIdNin } from './qoreid';
+import { normalizeNgPhone, parseQoreIdBvn, parseQoreIdCac, parseQoreIdFace, parseQoreIdNin } from './qoreid';
 
 jest.mock('@on/services/qoreid/service', () => ({ QoreIdService: class {} }));
 
@@ -36,6 +36,20 @@ describe('parseQoreIdNin', () => {
       verified: false,
       failureReason: 'Name does not match the NIN record',
     });
+  });
+
+  it('lookup (no names sent): returns the record name even when the names did not match', () => {
+    const response = {
+      id: 77,
+      status: { state: 'complete', status: 'id_mismatch' },
+      summary: { nin_check: { status: 'NO_MATCH', fieldMatches: { firstname: false, lastname: false } } },
+      nin: { firstname: 'BUNCH', lastname: 'DILLON' },
+    };
+    expect(parseQoreIdNin(response, false)).toMatchObject({
+      verified: true,
+      name: { fullName: 'BUNCH DILLON' },
+    });
+    expect(parseQoreIdNin({ ...response, nin: {} }, false).verified).toBe(false);
   });
 
   it('rejects an incomplete check or a missing record', () => {
@@ -87,5 +101,58 @@ describe('parseQoreIdCac', () => {
       verified: true,
       business: { legalName: 'TEST COMPANY', registrationNumber: '11000011' },
     });
+  });
+});
+
+describe('parseQoreIdNin with recordOnly', () => {
+  it('returns the record without using QoreID name match (we compare ourselves)', () => {
+    const response = {
+      ...verifiedResponse,
+      summary: { nin_check: { status: 'NO_MATCH', fieldMatches: { firstname: false, lastname: false } } },
+    };
+    expect(parseQoreIdNin(response, false)).toMatchObject({ verified: true, name: { firstName: 'MUSA' } });
+  });
+});
+
+describe('parseQoreIdBvn', () => {
+  it('reads the name and the phone on the BVN', () => {
+    const response = { id: 9, bvn: { firstname: 'Chinedu', lastname: 'Okafor', phone: '2348012344821' } };
+    expect(parseQoreIdBvn(response)).toMatchObject({
+      verified: true,
+      phone: '08012344821',
+      name: { firstName: 'CHINEDU', lastName: 'OKAFOR', fullName: 'CHINEDU OKAFOR' },
+    });
+  });
+
+  it('works when the BVN has no phone', () => {
+    expect(parseQoreIdBvn({ bvn: { firstname: 'A', lastname: 'B' } }).phone).toBeUndefined();
+  });
+
+  it('rejects a missing record', () => {
+    expect(parseQoreIdBvn({})).toMatchObject({ verified: false, failureReason: 'BVN record not found' });
+  });
+});
+
+describe('parseQoreIdFace', () => {
+  it('accepts a match', () => {
+    expect(parseQoreIdFace({ summary: { face_verification_check: { match: true } } }).verified).toBe(true);
+    expect(parseQoreIdFace({ summary: { face_verification_check: { match_score: 91 } } }).verified).toBe(true);
+  });
+
+  it('rejects a low score or no match', () => {
+    expect(parseQoreIdFace({ summary: { face_verification_check: { match_score: 40 } } })).toMatchObject({
+      verified: false,
+      failureReason: "Face doesn't match BVN records",
+    });
+    expect(parseQoreIdFace({}).verified).toBe(false);
+  });
+});
+
+describe('normalizeNgPhone', () => {
+  it('turns any Nigerian format into 0XXXXXXXXXX', () => {
+    expect(normalizeNgPhone('+234 801 234 4821')).toBe('08012344821');
+    expect(normalizeNgPhone('8012344821')).toBe('08012344821');
+    expect(normalizeNgPhone('08012344821')).toBe('08012344821');
+    expect(normalizeNgPhone('123')).toBeUndefined();
   });
 });

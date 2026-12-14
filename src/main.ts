@@ -18,10 +18,13 @@ async function bootstrap() {
     rawBody: true,
   });
 
-  app.use(json({ limit: '100mb' }));
-  app.use(urlencoded({ limit: '50mb', extended: true }));
+  // a selfie is the biggest JSON we take, a few MB. files go up as multipart
+  app.use(json({ limit: '10mb' }));
+  app.use(urlencoded({ limit: '10mb', extended: true }));
 
-  app.set('trust proxy', true);
+  // rate limits go by req.ip. set TRUST_PROXY to the number of proxies in front of the app,
+  // with true anyone can pick their own IP through X-Forwarded-For
+  app.set('trust proxy', config.app.trustProxy);
 
   app.setGlobalPrefix('api/v1');
 

@@ -12,6 +12,8 @@ export const config = {
     env: process.env.ENV || 'development',
     isProd,
     webBaseUrl: isProd ? 'https://onbuffah.com/app/repayment' : 'https://staging.onbuffah.com/app/repayment',
+    // number of proxies in front of the app (e.g. 1 for one load balancer). unset keeps the old behaviour
+    trustProxy: process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) : true,
   },
   email: {
     defaultTo: process.env.EMAIL_DEFAULT_TO,
@@ -70,8 +72,33 @@ export const config = {
     // KYB_VERIFY_CAC=false skips the CAC check (not allowed in production)
     verifyCac: isProd || process.env.KYB_VERIFY_CAC !== 'false',
   },
+  paga: {
+    baseUrl: process.env.PAGA_BASE_URL || 'https://beta-collect.paga.com',
+    // business API (payouts to banks). same keys as collect, live is https://www.mypaga.com
+    businessBaseUrl: process.env.PAGA_BUSINESS_BASE_URL || 'https://beta.mypaga.com',
+    publicKey: process.env.PAGA_PUBLIC_KEY,
+    secretKey: process.env.PAGA_SECRET_KEY,
+    hashKey: process.env.PAGA_HASH_KEY,
+    // how much of paga's collection fee the debtor pays, the rest comes out of the payment.
+    // TODO: waiting on the client for this
+    payerFeeShare: Number(process.env.PAGA_PAYER_FEE_SHARE ?? 0),
+    // paga's limit (about 10 at once) is per API key, so split it across servers sharing the key
+    maxConcurrent: Number(process.env.PAGA_MAX_CONCURRENT ?? 8),
+  },
+  smsAlerts: {
+    // naira per SMS alert, taken from the merchant's wallet. 0 or not set = free
+    fee: Number(process.env.SMS_ALERT_FEE ?? 0),
+  },
+  firebase: {
+    projectId: process.env.FIREBASE_PROJECT_ID,
+    clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+    // key is on one line in .env with \n
+    privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
+  },
   providers: {
     sms: process.env.SMS_PROVIDER || 'termii',
     kyc: process.env.KYC_PROVIDER || 'qoreid',
+    wallet: process.env.WALLET_PROVIDER || 'paga',
+    push: process.env.PUSH_PROVIDER || 'fcm',
   },
 };

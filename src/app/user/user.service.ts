@@ -1,10 +1,14 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import * as crypto from 'crypto';
+
+import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 
 import { TokenType } from '@on/enum';
-import { getRandomNumber, normalizePhoneNumber } from '@on/helpers';
+import { normalizePhoneNumber } from '@on/helpers';
 import { compareResource, hashResource } from '@on/helpers/password';
 import { TermiiService } from '@on/services/termii/service';
 import { ServiceResponse } from '@on/utils/types';
+
+import { RoleRepository } from '../role/repository/role.repository';
 
 import { ChangePasswordDto } from './dto/pin.dto';
 import { UserDto } from './dto/user.dto';
@@ -18,6 +22,7 @@ export class UserService {
     private readonly user: UserRepository,
     private readonly termii: TermiiService,
     private readonly token: TokenRepository,
+    private readonly role: RoleRepository,
   ) {}
 
   public async profile(userDoc: User): Promise<ServiceResponse<User>> {
@@ -37,14 +42,29 @@ export class UserService {
 
   public async update(userDoc: User, payload: UserDto): Promise<ServiceResponse<null>> {
     const { _id } = userDoc;
-    const { phone, ...others } = payload;
+    const { phone } = payload;
 
     const user = await this.user.findById(_id);
 
-    const updatePayload: any = { ...others };
+    // only email and phone can change here. role, password, status and the rest have their own routes
+    const updatePayload: Record<string, unknown> = {};
     let phoneChanged = false;
 
+    const email = payload.email?.trim().toLowerCase();
+    if (email && email !== user.email) {
+      const taken = await this.user.count({ email, _id: { $ne: _id } });
+      if (taken) throw new ConflictException('User with this email already exists.');
+
+      updatePayload.email = email;
+    }
+
     if (phone && phone !== user.phone) {
+      // a merchant resets their PIN through this phone, so a token alone can't change it
+      const role = await this.role.findById(user.roleId);
+      if (role?.name === 'merchant') {
+        throw new ForbiddenException('To change your phone number, please contact OnCRE support.');
+      }
+
       const existing = await this.user.findOne({ phone, _id: { $ne: _id } });
       if (existing) throw new ConflictException('User with this phone number already exists.');
 
@@ -88,7 +108,7 @@ export class UserService {
    **/
 
   public async createVerificationOtp(user: User, type: TokenType = TokenType.PHONE_VERIFICATION) {
-    const otpCode = getRandomNumber();
+    const otpCode = crypto.randomInt(100000, 1000000);
     const expires_at = new Date(Date.now() + 10 * 60 * 1000);
 
     await this.token.deleteMany({ userId: user._id, type });

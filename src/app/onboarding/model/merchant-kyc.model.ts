@@ -81,6 +81,13 @@ export class MerchantKyc extends Document implements IMerchantKyc {
   @Prop({ type: KycVerifiedBusinessSchema })
   verifiedBusiness?: KycVerifiedBusiness;
 
+  // BVN only, don't return this. the masked one is on the onboarding record
+  @Prop({ type: String, select: false })
+  linkedPhone?: string;
+
+  @Prop({ type: String, select: false })
+  idNumberEncrypted?: string;
+
   @ApiProperty({ enum: KycStatus })
   @Prop({ type: String, enum: KycStatus, required: true, default: KycStatus.PENDING })
   status: KycStatus;

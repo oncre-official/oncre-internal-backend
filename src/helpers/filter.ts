@@ -13,6 +13,7 @@ export function requestFilter(data: Record<string, any>, options: RequestFilterO
 
   delete data.skip;
   delete data.limit;
+  delete data.page;
 
   const normalized = normalizeMongoIds(data);
 

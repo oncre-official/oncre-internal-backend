@@ -6,6 +6,9 @@ import { IBaseType } from '@on/utils/types';
 export enum KycType {
   NIN = 'nin',
   KYB = 'kyb',
+  BVN = 'bvn',
+  // selfie vs BVN photo, only used when the BVN OTP route fails
+  FACE = 'face',
 }
 
 export { KycProviderName as KycProvider };
@@ -29,6 +32,10 @@ export interface IMerchantKyc extends IBaseType {
   idNumberHash: string;
   verifiedName?: IKycVerifiedName;
   verifiedBusiness?: IKycVerifiedBusiness;
+  // BVN only. phone on the BVN, we send the OTP there
+  linkedPhone?: string;
+  // BVN only. encrypted because paga needs the actual number
+  idNumberEncrypted?: string;
   status: KycStatus;
   providerReference?: string;
   failureReason?: string;

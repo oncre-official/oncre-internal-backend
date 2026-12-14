@@ -4,6 +4,7 @@ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags, ApiUnprocessableEn
 import { Roles } from '@on/decorators/roles.decorator';
 import { ErrorResponse, JsonResponse } from '@on/handlers/responses';
 import { requestFilter } from '@on/helpers/filter';
+import { paginate } from '@on/helpers/pagination';
 import { ApiResponseDTO } from '@on/utils/dto/response.dto';
 import { ResponseDTO } from '@on/utils/types';
 
@@ -33,7 +34,7 @@ export class CallController {
   @Get()
   async findCall(@Query() query: QueryCallDto, @Res() res: Response, @Req() req: Request): Promise<ResponseDTO> {
     try {
-      const { skip, limit } = query;
+      const { skip, limit } = paginate(query);
 
       const filter = requestFilter(query, { convertToRegex: false });
 
@@ -56,7 +57,7 @@ export class CallController {
   @Get('queue')
   async findCallList(@Query() query: QueryCallDto, @Res() res: Response, @Req() req: Request): Promise<ResponseDTO> {
     try {
-      const { skip, limit } = query;
+      const { skip, limit } = paginate(query);
 
       const filter = requestFilter(query, { dateField: 'scheduledFor', convertToRegex: false });
 

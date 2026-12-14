@@ -1,4 +1,5 @@
 import { BadRequestException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { ObjectId } from 'mongodb';
 
 import { User } from '@on/app/user/model/user.model';
 import { TokenRepository } from '@on/app/user/repository/token.repository';
@@ -10,6 +11,7 @@ import {
   generateOtp,
   hashOtp,
   INVALID_CODE,
+  minutesFromNow,
   OTP_LOCK_MINUTES,
   OTP_MAX_FAILED_ATTEMPTS,
   OTP_MAX_SENDS_PER_HOUR,
@@ -24,12 +26,22 @@ import { OtpPurpose } from './types/otp.interface';
 const MESSAGES: Record<OtpPurpose, (otp: string, minutes: number) => string> = {
   [OtpPurpose.SIGNUP]: (otp, minutes) =>
     `Your OnCRE verification code is ${otp}. It expires in ${minutes} minutes. Do not share it with anyone.`,
-  [OtpPurpose.LOGIN]: (otp, minutes) =>
-    `Your OnCRE login code is ${otp}. It expires in ${minutes} minutes. Do not share it with anyone.`,
+  [OtpPurpose.CREATE_PIN]: (otp, minutes) =>
+    `Your OnCRE code to create your PIN is ${otp}. It expires in ${minutes} minutes. Do not share it with anyone.`,
+  [OtpPurpose.RESET_PIN]: (otp, minutes) =>
+    `Your OnCRE PIN reset code is ${otp}. It expires in ${minutes} minutes. Do not share it with anyone.`,
+  [OtpPurpose.BVN_PHONE]: (otp, minutes) =>
+    `Your OnCRE code to verify your BVN is ${otp}. It expires in ${minutes} minutes. Do not share it with anyone.`,
 };
 
+// separate token type for BVN so a sign-up code can't be used there
+function tokenTypeFor(purpose: OtpPurpose): TokenType {
+  return purpose === OtpPurpose.BVN_PHONE ? TokenType.BVN_VERIFICATION : TokenType.PHONE_VERIFICATION;
+}
+
 /**
- * Send and verify phone OTPs for signup and login.
+ * Sends and checks OTPs (sign-up, PIN reset, BVN phone).
+ * 60s between sends, max 5 an hour, 3 wrong codes locks it for 15 mins.
  */
 @Injectable()
 export class OtpService {
@@ -39,8 +51,10 @@ export class OtpService {
     private readonly sms: SmsService,
   ) {}
 
-  async send(user: User, progress: MerchantOnboardingDocument, purpose: OtpPurpose): Promise<number> {
+  // toPhone is for the BVN phone (with country code). otherwise it goes to the user's phone
+  async send(user: User, progress: MerchantOnboardingDocument, purpose: OtpPurpose, toPhone?: string): Promise<number> {
     const now = new Date();
+    const type = tokenTypeFor(purpose);
 
     assertNotLocked(progress.otpLockedUntil, 'Too many wrong codes.');
 
@@ -66,15 +80,15 @@ export class OtpService {
 
     const otp = generateOtp();
 
-    await this.token.deleteMany({ userId: user._id, type: TokenType.PHONE_VERIFICATION });
+    await this.token.deleteMany({ userId: user._id, type });
     await this.token.create({
       userId: user._id,
-      type: TokenType.PHONE_VERIFICATION,
+      type,
       token: hashOtp(otp),
       expiresAt: new Date(now.getTime() + OTP_TTL_SECONDS * 1000),
     });
 
-    await this.sms.send(`${user.countryCode}${user.phone}`, MESSAGES[purpose](otp, OTP_TTL_SECONDS / 60));
+    await this.sms.send(toPhone ?? `${user.countryCode}${user.phone}`, MESSAGES[purpose](otp, OTP_TTL_SECONDS / 60));
 
     await this.onboarding.updateOne(
       { _id: progress._id },
@@ -93,36 +107,73 @@ export class OtpService {
   /**
    * Verify the OTP. The code is deleted once used.
    */
-  async consume(user: User, progress: MerchantOnboardingDocument, otp: string): Promise<void> {
+  async consume(
+    user: User,
+    progress: MerchantOnboardingDocument,
+    otp: string,
+    purpose: OtpPurpose = OtpPurpose.SIGNUP,
+  ): Promise<void> {
     assertNotLocked(progress.otpLockedUntil, 'Too many wrong codes.');
 
-    const token = await this.token.findOne({ userId: user._id, type: TokenType.PHONE_VERIFICATION });
+    // count the try before checking the code, so a burst of guesses still only gets 3
+    const now = new Date();
+    const reserved = await this.onboarding.findOneAndUpdate(
+      {
+        _id: progress._id,
+        $and: [
+          { $or: [{ otpLockedUntil: { $exists: false } }, { otpLockedUntil: { $lte: now } }] },
+          { $or: [{ otpFailedAttempts: { $exists: false } }, { otpFailedAttempts: { $lt: OTP_MAX_FAILED_ATTEMPTS } }] },
+        ],
+      },
+      { $inc: { otpFailedAttempts: 1 } },
+    );
+    if (!reserved) await this.refuseTry(progress._id);
+
+    const type = tokenTypeFor(purpose);
+    const token = await this.token.findOne({ userId: user._id, type });
     const isValid = Boolean(token) && token.expiresAt > new Date() && safeEqual(hashOtp(otp), token.token);
 
     if (!isValid) {
-      await this.recordFailure(user, progress);
+      if ((reserved!.otpFailedAttempts ?? 1) >= OTP_MAX_FAILED_ATTEMPTS) {
+        await this.lock(user, progress._id, type);
+        throw new HttpException(
+          `Too many wrong codes. Please try again in ${OTP_LOCK_MINUTES} minutes.`,
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
       throw new BadRequestException(INVALID_CODE);
     }
 
-    await this.token.deleteMany({ userId: user._id, type: TokenType.PHONE_VERIFICATION });
+    await this.token.deleteMany({ userId: user._id, type });
     await this.onboarding.updateOne(
       { _id: progress._id },
       { $set: { otpFailedAttempts: 0 }, $unset: { otpLockedUntil: 1 } },
     );
   }
 
-  private async recordFailure(user: User, progress: MerchantOnboardingDocument): Promise<void> {
-    const attempts = progress.otpFailedAttempts + 1;
+  // 3rd wrong code: the code is thrown away and they wait 15 mins
+  private async lock(user: User, progressId: ObjectId, type: TokenType): Promise<void> {
+    await this.token.deleteMany({ userId: user._id, type });
+    await this.onboarding.updateOne(
+      { _id: progressId },
+      { $set: { otpFailedAttempts: 0, otpLockedUntil: minutesFromNow(OTP_LOCK_MINUTES) } },
+    );
+  }
 
-    if (attempts < OTP_MAX_FAILED_ATTEMPTS) {
-      await this.onboarding.updateOne({ _id: progress._id }, { $set: { otpFailedAttempts: attempts } });
-      return;
+  // no try left right now. if another request is still on the 3rd try, lock it here so this can't hang
+  private async refuseTry(progressId: ObjectId): Promise<never> {
+    const fresh = await this.onboarding.findById(progressId);
+
+    let lockedUntil = fresh?.otpLockedUntil;
+    if (!lockedUntil || lockedUntil <= new Date()) {
+      lockedUntil = minutesFromNow(OTP_LOCK_MINUTES);
+      await this.onboarding.updateOne(
+        { _id: progressId },
+        { $set: { otpFailedAttempts: 0, otpLockedUntil: lockedUntil } },
+      );
     }
 
-    await this.token.deleteMany({ userId: user._id, type: TokenType.PHONE_VERIFICATION });
-    await this.onboarding.updateOne(
-      { _id: progress._id },
-      { $set: { otpFailedAttempts: 0, otpLockedUntil: new Date(Date.now() + OTP_LOCK_MINUTES * 60 * 1000) } },
-    );
+    assertNotLocked(lockedUntil, 'Too many wrong codes.');
+    throw new HttpException('Too many wrong codes. Please try again later.', HttpStatus.TOO_MANY_REQUESTS);
   }
 }

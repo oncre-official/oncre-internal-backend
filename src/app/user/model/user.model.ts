@@ -69,7 +69,15 @@ export class User extends Document implements IUser {
 
 export const UserSchema = SchemaFactory.createForClass(User);
 
-UserSchema.set('toJSON', { virtuals: true });
+// never send the password or PIN hash out, including when a user is populated into another record
+UserSchema.set('toJSON', {
+  virtuals: true,
+  transform: (_doc, ret) => {
+    Reflect.deleteProperty(ret, 'password');
+    Reflect.deleteProperty(ret, 'pin');
+    return ret;
+  },
+});
 UserSchema.set('toObject', { virtuals: true });
 
 UserSchema.index({ countryCode: 1, phone: 1 }, { unique: true });

@@ -26,6 +26,10 @@ export class Token extends Document implements IToken {
   @ApiProperty()
   @Prop({ type: Date, default: () => new Date(Date.now() + 10 * 60 * 1000) })
   expiresAt: Date;
+
+  // wrong guesses on a password reset code, it stops working after 5
+  @Prop({ type: Number })
+  attempts?: number;
 }
 
 export const TokenSchema = SchemaFactory.createForClass(Token);
