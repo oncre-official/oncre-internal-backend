@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { joinSearchQuery } from '@on/helpers/search';
+import { joinPipelineQuery } from '@on/helpers/search';
 import { ServiceResponse } from '@on/utils/types';
 
 import { QueryMessageDto } from './dto/query.dto';
@@ -13,7 +13,7 @@ export class MessageService {
   async find(query: QueryMessageDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
     const { search } = query;
 
-    const joinQuery = joinSearchQuery({
+    const joinPipeline = joinPipelineQuery({
       search,
       fields: [],
       query,
@@ -29,7 +29,7 @@ export class MessageService {
     });
 
     const strategies = {
-      search: () => this.message.aggregateAndCount(joinQuery, { aggregate: { skip, limit } }),
+      search: () => this.message.aggregateAndCount(joinPipeline, { aggregate: { skip, limit } }),
       normal: () =>
         this.message.findAndCount(query, {
           aggregate: { skip, limit },

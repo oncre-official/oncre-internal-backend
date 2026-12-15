@@ -17,8 +17,8 @@ export interface IRecoveryEngineConfig {
 export const RECOVERY_ENGINES: Record<RecoveryClassification, IRecoveryEngineConfig> = {
   [RecoveryClassification.MERCHANT]: {
     duration: 21,
-    calls: [],
-    messages: [1],
+    calls: [1, 3],
+    messages: [1, 2, 7],
     tasks: [],
   },
 

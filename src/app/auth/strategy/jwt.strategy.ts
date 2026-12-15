@@ -35,7 +35,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: IJwtPayload): Promise<IAuthUser> {
-    const user: IAuthUser = await this.user.findById(payload._id);
+    const options = {
+      populate: [{ path: 'role' }, { path: 'staff' }],
+    };
+
+    const user: IAuthUser = await this.user.findById(payload._id, options);
     if (!user) throw new UnauthorizedException('User no longer exists.');
 
     // merchants only sign in with the PIN (token has sv). a token from the password login doesn't count for them

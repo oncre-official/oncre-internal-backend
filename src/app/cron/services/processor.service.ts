@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 
-import { CallRepository } from '@on/app/call/repository/call.repository';
+import { Message } from '@on/app/message/model/message.model';
 import { MessageRepository } from '@on/app/message/repository/message.repository';
 import { MessageScheduleStatus } from '@on/app/message/types/index.interface';
 
@@ -17,7 +17,6 @@ export class ProcessorService {
   private readonly logger = new Logger(ProcessorService.name);
 
   constructor(
-    private readonly call: CallRepository,
     private readonly message: MessageRepository,
     private readonly helper: MessageHelperService,
   ) {}
@@ -78,13 +77,13 @@ export class ProcessorService {
     this.logger.log(`Message processing completed. Sent: ${processed}, Failed: ${failed}`);
   }
 
-  private async processMessage(message: any): Promise<boolean> {
+  private async processMessage(pendingMessage: Message): Promise<boolean> {
     const now = new Date();
     const lockUntil = new Date(now.getTime() + LOCK_MINUTES * 60 * 1000);
 
-    const claimed: any = await this.message.findOneAndUpdate(
+    const message = await this.message.findOneAndUpdate(
       {
-        _id: message._id,
+        _id: pendingMessage._id,
         status: { $in: [MessageScheduleStatus.PENDING, MessageScheduleStatus.FAILED] },
         scheduledFor: { $lte: now },
         attempts: { $lt: MAX_ATTEMPTS },
@@ -96,21 +95,26 @@ export class ProcessorService {
         $inc: { attempts: 1 },
       },
     );
-    if (!claimed) return false;
+    if (!message) return false;
 
     try {
-      const smsResult = await this.helper.sendRecoveryMessage(claimed);
+      const smsResult = await this.helper.sendMessage(message);
 
       const updated = await this.message.findOneAndUpdate(
-        { _id: claimed._id, status: MessageScheduleStatus.PROCESSING, lockUntil },
+        { _id: message._id, status: MessageScheduleStatus.PROCESSING, lockUntil },
         {
           $set: {
             status: smsResult.success ? MessageScheduleStatus.SENT : MessageScheduleStatus.FAILED,
             serviceMessageId: smsResult.message_id,
-            lastError: smsResult.error,
             sentAt: new Date(),
+            ...(smsResult.success ? {} : { lastError: smsResult.error }),
           },
-          $unset: { lockedAt: 1, lockUntil: 1, nextRetryAt: 1, lastError: 1 },
+          $unset: {
+            lockedAt: 1,
+            lockUntil: 1,
+            nextRetryAt: 1,
+            ...(smsResult.success ? { lastError: 1 } : {}),
+          },
         },
       );
 
@@ -118,13 +122,13 @@ export class ProcessorService {
 
       return true;
     } catch (error: any) {
-      await this.handleMessageFailure(claimed, lockUntil, error);
+      await this.handleMessageFailure(message, lockUntil, error);
 
       throw error;
     }
   }
 
-  private async handleMessageFailure(message: any, lockUntil: Date, error: any): Promise<void> {
+  private async handleMessageFailure(message: Message, lockUntil: Date, error: any): Promise<void> {
     const attempts = message.attempts ?? 1;
     const exhausted = attempts >= MAX_ATTEMPTS;
 

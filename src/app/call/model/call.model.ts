@@ -4,9 +4,11 @@ import { ObjectId } from 'mongodb';
 import { Document, HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 import { Case } from '@on/app/case/model/case.model';
+import { RecoveryClassification } from '@on/app/case/types/index.interface';
+import { Customer } from '@on/app/customer/model/customer.model';
 
 import { ICall } from '../types/call.interface';
-import { CallOutcome, CallScheduleStatus } from '../types/index.interface';
+import { CallScheduleStatus } from '../types/index.interface';
 
 export type CallDocument = HydratedDocument<Call>;
 
@@ -23,6 +25,14 @@ export class Call extends Document implements ICall {
   @ApiProperty({ description: 'Customer ID' })
   @Prop({ type: Types.ObjectId, ref: 'Customer', required: true, index: true })
   customerId: ObjectId;
+
+  @ApiProperty({ description: 'Agent ID' })
+  @Prop({ type: Types.ObjectId, ref: 'Staff', required: true, index: true })
+  agentId: ObjectId;
+
+  @ApiProperty({ enum: RecoveryClassification })
+  @Prop({ type: String, enum: RecoveryClassification, index: true })
+  engine: RecoveryClassification;
 
   @ApiProperty({ description: 'Recovery day number (e.g. 1, 3, 7, 14...)' })
   @Prop({ type: Number, required: true, min: 0, index: true })
@@ -54,10 +64,6 @@ export class Call extends Document implements ICall {
   @Prop({ type: Date })
   completedAt?: Date;
 
-  @ApiPropertyOptional({ enum: CallOutcome, description: 'Outcome of the call (if completed)' })
-  @Prop({ type: String, enum: CallOutcome })
-  outcome?: CallOutcome;
-
   @ApiPropertyOptional({ description: 'Agent notes' })
   @Prop({ type: String, trim: true })
   notes?: string;
@@ -71,6 +77,9 @@ export class Call extends Document implements ICall {
    */
   @ApiHideProperty()
   case: Case;
+
+  @ApiHideProperty()
+  customer: Customer;
 }
 
 export const CallSchema = SchemaFactory.createForClass(Call);

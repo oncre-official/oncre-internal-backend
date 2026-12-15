@@ -187,11 +187,20 @@ export function parseExcelDate(value: string | Date | number): Date | null {
 
 export function formatDate(date: Date | null): string {
   if (!date) return '—';
-  // Format in UTC to avoid timezone shift on display
+
   return date.toLocaleDateString('en-GB', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
     timeZone: 'UTC',
+  });
+}
+
+export function formatDateNG(value: Date | string): string {
+  return new Date(value).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'Africa/Lagos',
   });
 }

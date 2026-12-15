@@ -22,6 +22,7 @@ export enum CaseStatus {
   UNREACHABLE = 'UNREACHABLE',
   ESCALATION_REVIEW = 'ESCALATION_REVIEW',
   PAID_IN_FULL_CLOSED = 'PAID_IN_FULL_CLOSED',
+  COMPLETED = 'completed',
 }
 
 export enum CaseFlag {
@@ -48,9 +49,14 @@ export interface ICaseLocation {
 }
 
 export interface ICaseFlags {
-  disputed?: boolean;
-  deceased?: boolean;
-  in_legal_process?: boolean;
+  paymentInApproval?: boolean;
+  disputeOpen?: boolean;
+  callbackOpen?: boolean;
+  planApprovalPending?: boolean;
+  wrongNumber?: boolean;
+  reconciliationOpen?: boolean;
+  inContinuationWorkflow?: boolean;
+  escalationApproved?: boolean;
 }
 
 export interface ICaseAssetDetails {
@@ -111,10 +117,25 @@ export enum TaskPriority {
   HIGH = 'high',
 }
 
+export enum CallOutcome {
+  ANSWERED = 'ANSWERED',
+  NO_ANSWER = 'NO_ANSWER',
+  SWITCHED_OFF = 'SWITCHED_OFF',
+  PROMISE_TO_PAY = 'PROMISE_TO_PAY',
+  PART_PAYMENT_AGREED = 'PART_PAYMENT_AGREED',
+  ALREADY_PAID = 'ALREADY_PAID',
+  CALL_BACK_LATER = 'CALL_BACK_LATER',
+  REFUSED_TO_PAY = 'REFUSED_TO_PAY',
+  DEBTOR_DISPUTES = 'DEBTOR_DISPUTES',
+  WRONG_NUMBER = 'WRONG_NUMBER',
+}
+
 export interface ICaseRecoverySchedule {
   engine: RecoveryClassification;
   duration: number;
   status: RecoveryScheduleStatus;
+  currentDay: number;
+  lastProcessedDay: number;
   call: {
     scheduled: boolean;
     scheduledAt?: Date;
@@ -138,4 +159,33 @@ export interface ICaseRecoverySchedule {
   lockedAt?: Date;
   lockUntil?: Date;
   lastError?: string;
+}
+
+export enum RecoveryState {
+  ENGAGED_NO_AGREEMENT = 'ENGAGED_NO_AGREEMENT',
+  UNREACHABLE = 'UNREACHABLE',
+  CHANNEL_UNREACHABLE = 'CHANNEL_UNREACHABLE',
+
+  PROMISE_PENDING = 'PROMISE_PENDING',
+  PAYMENT_IN_APPROVAL = 'PAYMENT_IN_APPROVAL',
+  PAID = 'PAID',
+  MISSED = 'MISSED',
+
+  PLAN_PENDING = 'PLAN_PENDING',
+  PLAN_ACTIVE = 'PLAN_ACTIVE',
+
+  RECONCILIATION_OPEN = 'RECONCILIATION_OPEN',
+
+  CALLBACK_OPEN = 'CALLBACK_OPEN',
+
+  NO_AGREEMENT = 'NO_AGREEMENT',
+  REVIEW = 'REVIEW',
+
+  DISPUTE_OPEN = 'DISPUTE_OPEN',
+  ADJUSTED = 'ADJUSTED',
+  RESOLVED = 'RESOLVED',
+
+  CONTACT_UNVERIFIED = 'CONTACT_UNVERIFIED',
+
+  PARTIAL_RECOVERY = 'PARTIAL_RECOVERY',
 }

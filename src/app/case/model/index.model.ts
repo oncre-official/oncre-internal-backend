@@ -12,15 +12,35 @@ import {
 export class CaseFlags implements ICaseFlags {
   @ApiPropertyOptional()
   @Prop({ type: Boolean, default: false })
-  disputed?: boolean;
+  paymentInApproval?: boolean;
 
   @ApiPropertyOptional()
   @Prop({ type: Boolean, default: false })
-  deceased?: boolean;
+  disputeOpen?: boolean;
 
   @ApiPropertyOptional()
   @Prop({ type: Boolean, default: false })
-  inLegalProcess?: boolean;
+  callbackOpen?: boolean;
+
+  @ApiPropertyOptional()
+  @Prop({ type: Boolean, default: false })
+  planApprovalPending?: boolean;
+
+  @ApiPropertyOptional()
+  @Prop({ type: Boolean, default: false })
+  wrongNumber?: boolean;
+
+  @ApiPropertyOptional()
+  @Prop({ type: Boolean, default: false })
+  reconciliationOpen?: boolean;
+
+  @ApiPropertyOptional()
+  @Prop({ type: Boolean, default: false })
+  inContinuationWorkflow?: boolean;
+
+  @ApiPropertyOptional()
+  @Prop({ type: Boolean, default: false })
+  escalationApproved?: boolean;
 }
 
 export const CaseFlagsSchema = SchemaFactory.createForClass(CaseFlags);
@@ -93,6 +113,14 @@ export class RecoverySchedule {
   @ApiPropertyOptional({ enum: RecoveryScheduleStatus })
   @Prop({ type: String, enum: RecoveryScheduleStatus, default: RecoveryScheduleStatus.PENDING })
   status: RecoveryScheduleStatus;
+
+  @ApiPropertyOptional()
+  @Prop({ type: Number })
+  currentDay: number;
+
+  @ApiPropertyOptional()
+  @Prop({ type: Number })
+  lastProcessedDay: number;
 
   @ApiPropertyOptional({ type: () => RecoveryScheduleChannel })
   @Prop({ type: RecoveryScheduleChannel, default: () => ({}) })

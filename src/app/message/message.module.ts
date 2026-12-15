@@ -20,7 +20,7 @@ import { MessageRepository } from './repository/message.repository';
     SharedModule,
   ],
   controllers: [MessageController],
-  providers: [MessageRepository, MessageService, MessageRepository],
-  exports: [MessageRepository, MessageService, MessageRepository],
+  providers: [MessageRepository, MessageService],
+  exports: [MessageRepository, MessageService],
 })
 export class MessageModule {}

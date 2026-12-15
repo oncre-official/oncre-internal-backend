@@ -4,6 +4,7 @@ import { Product } from '@on/app/merchant/types/index.interface';
 import { IBaseType } from '@on/utils/types';
 
 import {
+  CallOutcome,
   CaseSource,
   CaseStatus,
   ICaseAssetDetails,
@@ -12,6 +13,7 @@ import {
   NigerianZone,
   RecoveryClassification,
   RecoveryMode,
+  RecoveryState,
 } from './index.interface';
 
 export interface ICase extends IBaseType {
@@ -26,10 +28,12 @@ export interface ICase extends IBaseType {
   outstandingBalance: number;
   amountPaid: number;
   amount: number;
+
   dueDate: Date;
   debtAge: number;
   lastPaymentDate?: Date;
   loanStartDate?: Date;
+
   product: Product;
   description: string;
 
@@ -37,6 +41,10 @@ export interface ICase extends IBaseType {
   comment: string;
 
   status: CaseStatus;
+  recoveryState?: RecoveryState;
+  prevRecoveryState?: RecoveryState;
+  recoveryStateUpdatedAt?: Date;
+
   nextAction: string;
   nextActionAt: Date;
   agentId: ObjectId;
@@ -70,4 +78,10 @@ export interface ICase extends IBaseType {
   activatedAt?: Date;
   recoveredAt?: Date;
   closedAt?: Date;
+
+  programmeStartAt?: Date;
+  lastContactAt?: Date;
+  identityConfirmedAt?: Date;
+  lastOutcome?: CallOutcome;
+  lastOutcomeAt?: Date;
 }

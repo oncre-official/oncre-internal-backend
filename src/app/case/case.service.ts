@@ -1,16 +1,15 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ObjectId } from 'mongodb';
 import * as XLSX from 'xlsx';
 
-import { joinSearchQuery } from '@on/helpers/search';
-import { TermiiService } from '@on/services/termii/service';
+import { joinPipelineQuery } from '@on/helpers/search';
 import { ServiceResponse } from '@on/utils/types';
 
-import { Customer, CustomerDocument } from '../customer/model/customer.model';
+import { CustomerDocument } from '../customer/model/customer.model';
 import { CustomerRepository } from '../customer/repository/customer.repository';
 import { LogService } from '../log/log.service';
 import { AuditAction, AuditModule, AuditStatus } from '../log/type/audit-log.interface';
-import { Merchant, MerchantDocument } from '../merchant/model/merchant.model';
+import { MerchantDocument } from '../merchant/model/merchant.model';
 import { MerchantRepository } from '../merchant/repository/merchant.repository';
 import { MerchantType } from '../merchant/types/index.interface';
 import { SharedService } from '../shared/shared.service';
@@ -18,11 +17,15 @@ import { StaffRepository } from '../staff/repository/staff.repository';
 import { User } from '../user/model/user.model';
 
 import { AssignCaseDto, BulkUploadDto, CreateCaseDto } from './dto/case.dto';
-import { QueryCaseDto } from './dto/query.dto';
+import { UpdateDisputeStatusDto } from './dto/dispute.dto';
+import { QueryCaseDto, QueryDisputeDto } from './dto/query.dto';
 import { RECOVERY_ENGINES } from './helper/const';
 import { Case, CaseDocument } from './model/case.model';
+import { Dispute } from './model/dispute.model';
 import { RecoverySchedule } from './model/index.model';
 import { CaseRepository } from './repository/case.repository';
+import { DisputeRepository } from './repository/dispute.repository';
+import { DisputeStatus } from './types/dispute.interface';
 import {
   CaseSource,
   CaseStatus,
@@ -30,6 +33,7 @@ import {
   ExcelCaseRow,
   RecoveryClassification,
   RecoveryScheduleStatus,
+  RecoveryState,
 } from './types/index.interface';
 
 interface UploadContext {
@@ -39,14 +43,12 @@ interface UploadContext {
 
 @Injectable()
 export class CaseService {
-  private readonly logger = new Logger(CaseService.name);
-
   constructor(
     private readonly log: LogService,
     private readonly cases: CaseRepository,
-    private readonly termii: TermiiService,
     private readonly shared: SharedService,
     private readonly staff: StaffRepository,
+    private readonly dispute: DisputeRepository,
     private readonly customer: CustomerRepository,
     private readonly merchant: MerchantRepository,
   ) {}
@@ -54,7 +56,47 @@ export class CaseService {
   async find(query: QueryCaseDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
     const { search } = query;
 
-    const joinQuery = joinSearchQuery({
+    const joinPipeline = joinPipelineQuery({
+      search,
+      fields: ['zone', 'description', 'product', 'source'],
+      query,
+      joins: [
+        {
+          from: 'customers',
+          localField: 'customerId',
+          foreignField: '_id',
+          as: 'customer',
+          searchFields: ['name', 'businessName', 'key'],
+        },
+        {
+          from: 'merchants',
+          localField: 'merchantId',
+          foreignField: '_id',
+          as: 'merchant',
+          searchFields: ['classification'],
+        },
+      ],
+    });
+
+    const strategies = {
+      search: () => this.cases.aggregateAndCount(joinPipeline, { aggregate: { skip, limit } }),
+      normal: () =>
+        this.cases.findAndCount(query, {
+          aggregate: { skip, limit },
+          populate: [{ path: 'customer' }, { path: 'merchant' }],
+          sort: { createdAt: -1 },
+        }),
+    };
+
+    const data = search ? await strategies.search() : await strategies.normal();
+
+    return { data, message: 'cases successfully fetched' };
+  }
+
+  async findDispute(query: QueryDisputeDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
+    const { search } = query;
+
+    const joinPipeline = joinPipelineQuery({
       search,
       fields: ['zone', 'description', 'product', 'source'],
       query,
@@ -77,18 +119,18 @@ export class CaseService {
     });
 
     const strategies = {
-      search: () => this.cases.aggregateAndCount(joinQuery, { aggregate: { skip, limit } }),
+      search: () => this.dispute.aggregateAndCount(joinPipeline, { aggregate: { skip, limit } }),
       normal: () =>
-        this.cases.findAndCount(query, {
+        this.dispute.findAndCount(query, {
           aggregate: { skip, limit },
-          populate: [{ path: 'merchant' }, { path: 'customer' }, { path: 'agent' }],
+          populate: [{ path: 'merchant' }, { path: 'customer' }, { path: 'case' }],
           sort: { createdAt: -1 },
         }),
     };
 
     const data = search ? await strategies.search() : await strategies.normal();
 
-    return { data, message: 'cases successfully fetched' };
+    return { data, message: 'Disputes successfully fetched' };
   }
 
   async create(creator: User, payload: CreateCaseDto): Promise<ServiceResponse<Case>> {
@@ -150,8 +192,6 @@ export class CaseService {
     };
 
     const data = await this.cases.create(casePayload);
-
-    await this.sendSms(merchant, customer, data);
 
     await this.log.record(creator, {
       action: AuditAction.CREATE,
@@ -293,6 +333,32 @@ export class CaseService {
     };
   }
 
+  async updateDisputeStatus(id: string, user: User, payload: UpdateDisputeStatusDto): Promise<ServiceResponse<any>> {
+    const dispute = await this.dispute.findOne({ _id: id });
+
+    if (!dispute) throw new NotFoundException('Dispute not found.');
+    if (dispute.status !== DisputeStatus.OPEN) {
+      throw new BadRequestException(`This dispute has already been ${dispute.status.toLowerCase()}.`);
+    }
+
+    const callCase = await this.cases.findOne({ _id: dispute.caseId });
+    if (!callCase) throw new NotFoundException('Associated case not found.');
+
+    const { disputeUpdate, caseUpdate } = this.getDisputeStatusUpdates(payload.status, dispute, callCase, user._id);
+
+    await this.dispute.findOneAndUpdate({ _id: id, status: DisputeStatus.OPEN }, { $set: disputeUpdate });
+    await this.cases.findOneAndUpdate({ _id: callCase._id }, { $set: caseUpdate });
+
+    return {
+      data: {
+        disputeId: dispute._id,
+        status: payload.status,
+        caseId: callCase._id,
+      },
+      message: `Dispute successfully ${payload.status.toLowerCase()}.`,
+    };
+  }
+
   /**
    * PRIVATE METHODS
    */
@@ -393,12 +459,6 @@ export class CaseService {
       schedule,
     });
 
-    void this.sendSms(merchant, customer, data).catch((error) => {
-      this.logger.error(
-        `Failed to send SMS for case ${data.caseId}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    });
-
     return data;
   }
 
@@ -434,7 +494,8 @@ export class CaseService {
       status: RecoveryScheduleStatus.PENDING,
       completed: false,
       attempts: 0,
-      scheduledAt: new Date(),
+      currentDay: 0,
+      lastProcessedDay: 0,
       call: { scheduled: false, total: 0 },
       messaging: { scheduled: false, total: 0 },
       task: { scheduled: false, total: 0 },
@@ -454,12 +515,6 @@ export class CaseService {
 
   private normalizePhone(phone: unknown): string {
     return this.sanitizeExcelValue(phone).replace(/\D/g, '');
-  }
-
-  private getEntityCacheKey(phone: unknown): string {
-    const candidates = this.getPhoneCandidates(phone);
-
-    return candidates.sort().join(':');
   }
 
   private getPhoneCandidates(phone: unknown): string[] {
@@ -556,39 +611,90 @@ export class CaseService {
     return this.shared.generateSequentialId('caseId', prefix, 5);
   }
 
-  private async sendSms(merchant: Merchant, customer: Customer, newCase: CaseDocument): Promise<void> {
-    const notifications: Promise<unknown>[] = [];
+  private getDisputeStatusUpdates(
+    status: DisputeStatus,
+    dispute: Dispute,
+    callCase: Case,
+    userId: ObjectId,
+  ): { disputeUpdate: Record<string, any>; caseUpdate: Record<string, any> } {
+    const now = new Date();
 
-    const caseId = String(newCase.caseId);
-    const amount = Number(newCase.amount ?? 0).toLocaleString('en-NG');
-    const merchantName = merchant.name;
+    const disputeUpdate: Record<string, any> = { status };
+    const caseUpdate: Record<string, any> = { updatedAt: now };
 
-    const merchantMessage = `Hello ${merchant.name},
-Case #${caseId} is now active on OnCRE.
-We've received your portfolio of ₦${amount}, and our recovery agents are already reaching out to your debtors.
-We will update you on progress. Let's get you paid.- Team OnCRE`;
+    switch (status) {
+      case DisputeStatus.APPROVED: {
+        const disputedAmount = Number(dispute?.disputedAmount) || 1;
 
-    const customerMessage = `Hello ${customer.name}, 
-OnCRE has opened Payment Resolution Case ${caseId} concerning an outstanding balance of ₦${amount} with creditor ${merchantName}.
-We have been asked to help resolve this payment. Please call 07127099778 or WhatsApp 08164117652 to discuss the next step.
-If this is incorrect or you have paid, let us know.`;
+        if (!disputedAmount || disputedAmount <= 0) throw new BadRequestException('Invalid disputed amount.');
+        if (disputedAmount > callCase.outstandingBalance)
+          throw new BadRequestException('Amount cannot exceed the outstanding balance.');
 
-    if (merchant.type === MerchantType.STANDARD) {
-      notifications.push(
-        this.termii
-          .sendSMS(merchant.phone, merchantMessage, { senderId: 'OnCRE', channel: 'generic' })
-          .catch((error) => {
-            this.logger.error(`Failed to send case creation SMS to merchant ${String(merchant._id)}: ${error.message}`);
-          }),
-      );
+        disputeUpdate.approvedAt = now;
+        disputeUpdate.approvedBy = userId;
+
+        caseUpdate.outstandingBalance = callCase.outstandingBalance - disputedAmount;
+
+        caseUpdate.recoveryState = RecoveryState.ADJUSTED;
+        caseUpdate.recoveryStateUpdatedAt = now;
+        caseUpdate.paused = false;
+        caseUpdate.hold = false;
+        caseUpdate.holdUntil = null;
+        caseUpdate.pauseReason = null;
+        caseUpdate.pausedAt = null;
+        caseUpdate.nextAction = 'Resume recovery on adjusted balance';
+        caseUpdate.nextActionAt = now;
+
+        if (caseUpdate.outstandingBalance <= 0) {
+          caseUpdate.outstandingBalance = 0;
+          caseUpdate.recoveryState = RecoveryState.RESOLVED;
+          caseUpdate.recoveredAt = now;
+          caseUpdate.closedAt = now;
+          caseUpdate.status = CaseStatus.COMPLETED;
+          caseUpdate.nextAction = 'Case resolved';
+        }
+
+        break;
+      }
+
+      case DisputeStatus.ESCALATED: {
+        disputeUpdate.escalatedAt = now;
+        disputeUpdate.escalatedBy = userId;
+
+        caseUpdate.recoveryState = RecoveryState.REVIEW;
+        caseUpdate.recoveryStateUpdatedAt = now;
+        caseUpdate.paused = true;
+        caseUpdate.hold = true;
+        caseUpdate.pauseReason = 'Dispute escalated for further review';
+        caseUpdate.pausedAt = now;
+        caseUpdate.nextAction = 'Review escalated dispute';
+        caseUpdate.nextActionAt = now;
+
+        break;
+      }
+
+      case DisputeStatus.RESOLVED: {
+        disputeUpdate.resolvedAt = now;
+        disputeUpdate.resolvedBy = userId;
+
+        caseUpdate.recoveryState = callCase.prevRecoveryState || RecoveryState.ENGAGED_NO_AGREEMENT;
+
+        caseUpdate.recoveryStateUpdatedAt = now;
+        caseUpdate.paused = false;
+        caseUpdate.hold = false;
+        caseUpdate.holdUntil = null;
+        caseUpdate.pauseReason = null;
+        caseUpdate.pausedAt = null;
+        caseUpdate.nextAction = 'Resume recovery';
+        caseUpdate.nextActionAt = now;
+
+        break;
+      }
+
+      default:
+        throw new BadRequestException('Invalid dispute status.');
     }
 
-    notifications.push(
-      this.termii.sendSMS(customer.phone, customerMessage, { senderId: 'OnCRE', channel: 'generic' }).catch((error) => {
-        this.logger.error(`Failed to send case creation SMS to customer ${String(customer._id)}: ${error.message}`);
-      }),
-    );
-
-    await Promise.all(notifications);
+    return { disputeUpdate, caseUpdate };
   }
 }

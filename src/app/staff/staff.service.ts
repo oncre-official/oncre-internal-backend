@@ -3,7 +3,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { UserStatus } from '@on/enum';
 import { generatePassword } from '@on/helpers/password';
 import { formatPhoneWithCode, parsePhone } from '@on/helpers/phone';
-import { joinSearchQuery } from '@on/helpers/search';
+import { joinPipelineQuery } from '@on/helpers/search';
 import { buildUserLookupQuery } from '@on/helpers/user';
 import { QueryDto } from '@on/utils/dto/query.dto';
 import { ServiceResponse } from '@on/utils/types';
@@ -30,7 +30,7 @@ export class StaffService {
   async find(query: QueryDto, skip: number = 0, limit: number = 20): Promise<ServiceResponse<any>> {
     const { search } = query;
 
-    const joinQuery = joinSearchQuery({
+    const joinPipeline = joinPipelineQuery({
       search,
       fields: ['firstName', 'lastName', 'phone'],
       query,
@@ -38,7 +38,7 @@ export class StaffService {
     });
 
     const strategies = {
-      search: () => this.staff.aggregateAndCount(joinQuery, { aggregate: { skip, limit } }),
+      search: () => this.staff.aggregateAndCount(joinPipeline, { aggregate: { skip, limit } }),
       normal: () =>
         this.staff.findAndCount(query, {
           aggregate: { skip, limit },
