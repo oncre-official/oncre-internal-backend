@@ -12,6 +12,7 @@ import { Roles } from '@on/decorators/roles.decorator';
 import { User } from '@on/decorators/user.decorator';
 import { ErrorResponse, JsonResponse } from '@on/handlers/responses';
 import { requestFilter } from '@on/helpers/filter';
+import { paginate } from '@on/helpers/pagination';
 import { ApiResponseDTO } from '@on/utils/dto/response.dto';
 import { ResponseDTO } from '@on/utils/types';
 
@@ -44,7 +45,7 @@ import type { Response, Request } from 'express';
 )
 @ApiTags('Call')
 @ApiUnprocessableEntityResponse({ description: 'Error occurred', type: ApiResponseDTO })
-@Controller('api/v1/calls')
+@Controller('calls')
 export class CallController {
   constructor(private readonly callService: CallService) {}
 
@@ -59,7 +60,7 @@ export class CallController {
   @Get()
   async findCall(@Query() query: QueryCallDto, @Res() res: Response, @Req() req: Request): Promise<ResponseDTO> {
     try {
-      const { skip, limit } = query;
+      const { skip, limit } = paginate(query);
 
       const filter = requestFilter(query, { convertToRegex: false });
 
@@ -105,7 +106,7 @@ export class CallController {
   @Get('queue')
   async findCallList(@Query() query: QueryCallDto, @Res() res: Response, @Req() req: Request): Promise<ResponseDTO> {
     try {
-      const { skip, limit } = query;
+      const { skip, limit } = paginate(query);
 
       const filter = requestFilter(query, { dateField: 'scheduledFor', convertToRegex: false });
 

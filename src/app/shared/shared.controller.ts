@@ -27,7 +27,7 @@ import type { Response, Request } from 'express';
   description: 'Error occurred',
   type: ApiResponseDTO,
 })
-@Controller('api/v1/shared')
+@Controller('shared')
 export class SharedController {
   constructor(private readonly sharedService: SharedService) {}
 
@@ -84,6 +84,8 @@ export class SharedController {
   })
   @ApiOkResponse({ description: 'File Uploaded successfully', type: ApiResponseDTO })
   @ApiConsumes('multipart/form-data')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
   @FormDataRequest()
   @Post('upload-file')
   async upload(@Body() payload: FileDto, @Res() res: Response, @Req() req: Request): Promise<ResponseDTO> {

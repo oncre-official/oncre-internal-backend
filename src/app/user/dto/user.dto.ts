@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsString, IsMongoId } from 'class-validator';
 import { ObjectId } from 'mongodb';
 
@@ -16,11 +16,15 @@ export class UserDto {
   @IsString()
   email?: string;
 
-  @ApiProperty({ description: 'User Role Id' })
+  // ignored, an admin changes roles (PATCH /admin/user/:id/role). still accepted so older clients don't get a 400
+  @ApiPropertyOptional({ description: 'Ignored' })
+  @IsOptional()
   @IsMongoId()
-  roleId: ObjectId;
+  roleId?: ObjectId;
 
-  @ApiProperty({ description: 'User Password' })
+  // ignored, use PATCH /users/update-password
+  @ApiPropertyOptional({ description: 'Ignored' })
+  @IsOptional()
   @IsString()
-  password: string;
+  password?: string;
 }

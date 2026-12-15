@@ -5,12 +5,14 @@ import { Roles } from '@on/decorators/roles.decorator';
 import { User } from '@on/decorators/user.decorator';
 import { ErrorResponse, JsonResponse } from '@on/handlers/responses';
 import { requestFilter } from '@on/helpers/filter';
+import { paginate } from '@on/helpers/pagination';
 import { QueryDto } from '@on/utils/dto/query.dto';
 import { ApiResponseDTO } from '@on/utils/dto/response.dto';
 import { ResponseDTO } from '@on/utils/types';
 
 import { JwtAuthGuard } from '../auth/guard/auth.guard';
 import { RoleGuard } from '../auth/guard/role.guard';
+import { StaffGuard } from '../auth/guard/staff.guard';
 import { User as UserDocument } from '../user/model/user.model';
 
 import { CustomerService } from './customer.service';
@@ -21,7 +23,7 @@ import type { Response, Request } from 'express';
 
 @ApiTags('Customer')
 @ApiUnprocessableEntityResponse({ description: 'Error occurred', type: ApiResponseDTO })
-@Controller('api/v1/customers')
+@Controller('customers')
 export class CustomerController {
   constructor(private readonly customerService: CustomerService) {}
 
@@ -31,11 +33,11 @@ export class CustomerController {
     description: 'Allows users get customers',
   })
   @ApiOkResponse({ description: 'Get customers successful ', type: [Customer] })
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, StaffGuard)
   @Get()
   async findCustomer(@Query() query: QueryDto, @Res() res: Response, @Req() req: Request): Promise<ResponseDTO> {
     try {
-      const { skip, limit } = query;
+      const { skip, limit } = paginate(query);
 
       const filter = requestFilter(query, { convertToRegex: false });
 
@@ -77,7 +79,7 @@ export class CustomerController {
     description: 'Allows users get a single customer by id',
   })
   @ApiOkResponse({ description: 'Get customer successful', type: ApiResponseDTO })
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, StaffGuard)
   @Get(':id')
   async getCustomer(@Param('id') id: string, @Res() res: Response, @Req() req: Request): Promise<ResponseDTO> {
     try {

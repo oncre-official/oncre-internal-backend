@@ -12,6 +12,7 @@ import { FormDataRequest } from 'nestjs-form-data';
 import { Roles } from '@on/decorators/roles.decorator';
 import { User } from '@on/decorators/user.decorator';
 import { ErrorResponse, JsonResponse } from '@on/handlers/responses';
+import { paginate } from '@on/helpers/pagination';
 import { ApiResponseDTO } from '@on/utils/dto/response.dto';
 import { ResponseDTO } from '@on/utils/types';
 
@@ -30,7 +31,7 @@ import type { Response, Request } from 'express';
 
 @ApiTags('Case')
 @ApiUnprocessableEntityResponse({ description: 'Error occurred', type: ApiResponseDTO })
-@Controller('api/v1/cases')
+@Controller('cases')
 export class CaseController {
   constructor(private readonly caseService: CaseService) {}
 
@@ -45,7 +46,7 @@ export class CaseController {
   @Get()
   async findCase(@Query() query: QueryCaseDto, @Res() res: Response, @Req() req: Request): Promise<ResponseDTO> {
     try {
-      const { skip, limit } = query;
+      const { skip, limit } = paginate(query);
 
       const filter = caseRequestFilter(query, { convertToRegex: false });
 
