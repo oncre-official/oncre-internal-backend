@@ -363,7 +363,7 @@ export class AnalyticsService {
           $match: {
             ...merchantFilter,
             scheduledFor: { $lte: new Date() },
-            status: { $ne: CallScheduleStatus.COMPLETED },
+            status: { $nin: [CallScheduleStatus.COMPLETED, CallScheduleStatus.CANCELLED] },
           },
         },
         { $group: { _id: '$engine', count: { $sum: 1 } } },

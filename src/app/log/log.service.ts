@@ -87,8 +87,11 @@ export class LogService {
   }
 
   async record(user: User, payload: CreateAuditLogPayload) {
+    const { metadata, ...others } = payload;
+
     return this.auditLog.create({
-      ...payload,
+      ...others,
+      meta: metadata,
       userId: user?._id ? new ObjectId(String(user._id)) : undefined,
       status: payload.status ?? AuditStatus.SUCCESS,
       createdAt: new Date(),

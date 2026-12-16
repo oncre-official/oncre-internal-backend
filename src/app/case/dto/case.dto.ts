@@ -1,5 +1,4 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
@@ -14,15 +13,24 @@ import {
   ValidateNested,
   IsObject,
   ArrayMinSize,
+  IsNotEmpty,
+  Matches,
+  ValidateIf,
 } from 'class-validator';
 import { ObjectId } from 'mongodb';
 
 import { Product } from '@on/app/merchant/types/index.interface';
 import { FileDto } from '@on/utils/dto/file.dto';
 
-import { RecoveryClassification, RecoveryMode } from '../types/index.interface';
+import { CaseStatus, RecoveryClassification, RecoveryMode } from '../types/index.interface';
 
-import { CaseFlagsDto, CaseTagDto } from './index.dto';
+import { ACCOUNT_NUMBER, ACCOUNT_NUMBER_MESSAGE, CaseFlagsDto, CaseGuarantorDto, CaseTagDto } from './index.dto';
+
+const NIGERIAN_PHONE = /^(\+?234|0)[789]\d{9}$/;
+const NIGERIAN_PHONE_MESSAGE = 'Phone number must be a valid Nigerian number (e.g., 08012345678 or +2348012345678)';
+
+/** Can be left out, but unlike IsOptional, cannot be cleared with null */
+const IsProvided = () => ValidateIf((_, value) => value !== undefined);
 
 export class CreateCaseDto {
   @ApiProperty({ enum: RecoveryClassification, example: RecoveryClassification.MERCHANT })
@@ -189,7 +197,80 @@ export class AssignCaseDto {
   staffId: string;
 }
 
-export class UpdateCaseDto extends PartialType(CreateCaseDto) {}
+export class UpdateCaseDto {
+  @ApiProperty({ description: 'The updatedAt of the case being edited, used to detect edits by someone else' })
+  @IsDateString()
+  updatedAt: string;
+
+  @ApiPropertyOptional({ description: 'Required for status, balance, officer, account or existing guarantor changes' })
+  @IsOptional()
+  @IsString()
+  reason?: string;
+
+  @ApiPropertyOptional()
+  @IsProvided()
+  @IsString()
+  @IsNotEmpty()
+  customerName?: string;
+
+  @ApiPropertyOptional({ example: '08012345678', description: 'Primary phone, used for calls and messages' })
+  @IsProvided()
+  @Matches(NIGERIAN_PHONE, { message: NIGERIAN_PHONE_MESSAGE })
+  customerPhone?: string;
+
+  @ApiPropertyOptional({ example: '08012345678' })
+  @IsOptional()
+  @Matches(NIGERIAN_PHONE, { message: NIGERIAN_PHONE_MESSAGE })
+  customerAlternativePhone?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  customerAddress?: string;
+
+  @ApiPropertyOptional({ description: 'ID of the state associated with the customer' })
+  @IsOptional()
+  @IsMongoId()
+  stateId?: string;
+
+  @ApiPropertyOptional({ description: 'ID of the local government area associated with the customer' })
+  @IsOptional()
+  @IsMongoId()
+  lgaId?: string;
+
+  @ApiPropertyOptional({ example: '0123456789', description: 'Leave out to keep the saved account number' })
+  @IsOptional()
+  @Matches(ACCOUNT_NUMBER, { message: ACCOUNT_NUMBER_MESSAGE })
+  paymentAccount?: string;
+
+  @ApiPropertyOptional({ example: 'GTBank' })
+  @IsOptional()
+  @IsString()
+  paymentBank?: string;
+
+  @ApiPropertyOptional({ type: [CaseGuarantorDto], description: 'The full list. A guarantor left out is removed' })
+  @IsProvided()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CaseGuarantorDto)
+  guarantors?: CaseGuarantorDto[];
+
+  @ApiPropertyOptional({ enum: CaseStatus })
+  @IsProvided()
+  @IsEnum(CaseStatus)
+  status?: CaseStatus;
+
+  @ApiPropertyOptional({ example: 150000, description: 'Current balance (admin only)' })
+  @IsProvided()
+  @IsNumber()
+  @IsPositive()
+  outstandingBalance?: number;
+
+  @ApiPropertyOptional({ description: 'Staff ID of the assigned officer (admin only)' })
+  @IsProvided()
+  @IsMongoId()
+  agentId?: string;
+}
 
 export class BulkUploadDto extends FileDto {
   @ApiPropertyOptional()

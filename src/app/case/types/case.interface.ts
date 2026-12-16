@@ -9,6 +9,7 @@ import {
   CaseStatus,
   ICaseAssetDetails,
   ICaseFlags,
+  ICaseGuarantor,
   ICaseRecoverySchedule,
   NigerianZone,
   RecoveryClassification,
@@ -38,6 +39,8 @@ export interface ICase extends IBaseType {
   description: string;
 
   paymentAccount: string;
+  paymentBank?: string;
+  guarantors?: ICaseGuarantor[];
   comment: string;
 
   status: CaseStatus;
@@ -84,4 +87,7 @@ export interface ICase extends IBaseType {
   identityConfirmedAt?: Date;
   lastOutcome?: CallOutcome;
   lastOutcomeAt?: Date;
+
+  editedBy?: ObjectId;
+  editedAt?: Date;
 }

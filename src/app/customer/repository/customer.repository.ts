@@ -31,7 +31,9 @@ export class CustomerRepository extends BaseRepository<CustomerDocument> {
     const userLookup = buildUserLookupQuery(customerPhone);
     const conditions = [userLookup];
 
-    let customer: CustomerDocument | null = await this.customerModel.findOne({ phone: customerPhone });
+    let customer: CustomerDocument | null = await this.customerModel.findOne({
+      $or: [{ phone: customerPhone }, { alternativePhone: customerPhone }],
+    });
 
     const normalizedPhone = formatPhoneWithCode(customerPhone);
     const { code, phone } = parsePhone(normalizedPhone);
@@ -110,6 +112,6 @@ export class CustomerRepository extends BaseRepository<CustomerDocument> {
 
     const regex = new RegExp(`${suffix}$`);
 
-    return this.customerModel.findOne({ phone: regex });
+    return this.customerModel.findOne({ $or: [{ phone: regex }, { alternativePhone: regex }] });
   }
 }

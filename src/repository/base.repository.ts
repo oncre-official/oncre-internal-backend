@@ -2,6 +2,7 @@ import { ObjectId } from 'mongodb';
 import { Model, PopulateOptions, UpdateResult, ClientSession } from 'mongoose';
 
 import { hasNestedPopulate, normalizeMongoIds } from '@on/helpers/db';
+import { maskCaseAccounts } from '@on/helpers/mask';
 
 export interface AggregateOption {
   limit?: number;
@@ -224,7 +225,7 @@ export class BaseRepository<T> {
       }
     }
 
-    return { row: data, count };
+    return { row: data.map((item) => maskCaseAccounts(item)), count };
   }
 
   async create(payload: GenericRecord, options?: Options): Promise<T> {

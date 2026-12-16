@@ -20,7 +20,7 @@ import { RoleGuard } from '../auth/guard/role.guard';
 import { User as UserDocument } from '../user/model/user.model';
 
 import { CaseService } from './case.service';
-import { AssignCaseDto, BulkUploadDto, CreateCaseDto } from './dto/case.dto';
+import { AssignCaseDto, BulkUploadDto, CreateCaseDto, UpdateCaseDto } from './dto/case.dto';
 import { UpdateDisputeStatusDto } from './dto/dispute.dto';
 import { QueryCaseDto, QueryDisputeDto } from './dto/query.dto';
 import { caseRequestFilter } from './helper';
@@ -97,6 +97,31 @@ export class CaseController {
   ): Promise<ResponseDTO> {
     try {
       const response = await this.caseService.create(user, payload);
+
+      return JsonResponse(res, response);
+    } catch (error) {
+      return ErrorResponse(res, error, req);
+    }
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Update case',
+    description: 'Allows admins update any case, and recovery officers update cases assigned to them',
+  })
+  @ApiOkResponse({ description: 'Update case successful ', type: ApiResponseDTO })
+  @Roles('admin', 'super-admin', 'recovery-admin', 'recovery-officer')
+  @UseGuards(JwtAuthGuard, RoleGuard)
+  @Patch('/:id')
+  async updateCase(
+    @Param('id') id: string,
+    @Body() payload: UpdateCaseDto,
+    @User() user: UserDocument,
+    @Res() res: Response,
+    @Req() req: Request,
+  ): Promise<ResponseDTO> {
+    try {
+      const response = await this.caseService.update(user, id, payload);
 
       return JsonResponse(res, response);
     } catch (error) {

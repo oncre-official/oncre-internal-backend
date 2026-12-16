@@ -1,10 +1,19 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ObjectId } from 'mongodb';
 import * as XLSX from 'xlsx';
 
+import { formatPhoneWithCode, phoneNationalDigits } from '@on/helpers/phone';
 import { joinPipelineQuery } from '@on/helpers/search';
 import { ServiceResponse } from '@on/utils/types';
 
+import { CallRepository } from '../call/repository/call.repository';
+import { CallScheduleStatus } from '../call/types/index.interface';
 import { CustomerDocument } from '../customer/model/customer.model';
 import { CustomerRepository } from '../customer/repository/customer.repository';
 import { LogService } from '../log/log.service';
@@ -12,14 +21,23 @@ import { AuditAction, AuditModule, AuditStatus } from '../log/type/audit-log.int
 import { MerchantDocument } from '../merchant/model/merchant.model';
 import { MerchantRepository } from '../merchant/repository/merchant.repository';
 import { MerchantType } from '../merchant/types/index.interface';
+import { MessageRepository } from '../message/repository/message.repository';
+import { MessageScheduleStatus, MessageType } from '../message/types/index.interface';
 import { SharedService } from '../shared/shared.service';
 import { StaffRepository } from '../staff/repository/staff.repository';
 import { User } from '../user/model/user.model';
 
-import { AssignCaseDto, BulkUploadDto, CreateCaseDto } from './dto/case.dto';
+import { AssignCaseDto, BulkUploadDto, CreateCaseDto, UpdateCaseDto } from './dto/case.dto';
 import { UpdateDisputeStatusDto } from './dto/dispute.dto';
 import { QueryCaseDto, QueryDisputeDto } from './dto/query.dto';
-import { RECOVERY_ENGINES } from './helper/const';
+import { RECOVERY_ENGINES, WRONG_NUMBER_PAUSE_REASON } from './helper/const';
+import {
+  ADMIN_ONLY_FIELDS,
+  CASE_ADMIN_ROLES,
+  CASE_PAID_STATUSES,
+  CASE_STOP_STATUSES,
+  getCaseUpdates,
+} from './helper/update';
 import { Case, CaseDocument } from './model/case.model';
 import { Dispute } from './model/dispute.model';
 import { RecoverySchedule } from './model/index.model';
@@ -31,6 +49,7 @@ import {
   CaseStatus,
   CaseUploadResult,
   ExcelCaseRow,
+  ICaseGuarantor,
   RecoveryClassification,
   RecoveryScheduleStatus,
   RecoveryState,
@@ -45,10 +64,12 @@ interface UploadContext {
 export class CaseService {
   constructor(
     private readonly log: LogService,
+    private readonly call: CallRepository,
     private readonly cases: CaseRepository,
     private readonly shared: SharedService,
     private readonly staff: StaffRepository,
     private readonly dispute: DisputeRepository,
+    private readonly message: MessageRepository,
     private readonly customer: CustomerRepository,
     private readonly merchant: MerchantRepository,
   ) {}
@@ -210,6 +231,86 @@ export class CaseService {
     return { data, message: `Case successfully created` };
   }
 
+  async update(user: User, id: string, payload: UpdateCaseDto): Promise<ServiceResponse<Case>> {
+    const caze = await this.cases.findById(id, { populate: [{ path: 'customer' }] });
+    if (!caze) throw new NotFoundException('Case not found');
+
+    const isAdmin = CASE_ADMIN_ROLES.includes(user.role?.name);
+    const isOwnCase = !!caze.agentId && String(caze.agentId) === String(user.staff?._id);
+
+    if (!isAdmin && !isOwnCase) throw new ForbiddenException('You can only edit cases assigned to you');
+
+    const reloadMessage = 'This case was updated by someone else. Please reload and try again';
+    const loadedAt = new Date(payload.updatedAt);
+    if (caze.updatedAt?.getTime() !== loadedAt.getTime()) throw new ConflictException(reloadMessage);
+
+    const reason = payload.reason?.trim();
+
+    const { caseUpdate, customerUpdate, changes, requiresReason } = getCaseUpdates(caze, payload);
+
+    if (!changes.length) return { data: caze, message: 'No changes to save' };
+    if (!isAdmin && ADMIN_ONLY_FIELDS.some((field) => field in caseUpdate))
+      throw new ForbiddenException('Only an admin can change the balance or assigned officer');
+    if (requiresReason && !reason) throw new BadRequestException('A reason is required for this change');
+
+    this.validateAccounts(caze, caseUpdate);
+
+    const customerChanged = Object.keys(customerUpdate).length > 0;
+    if (customerChanged && !caze.customer) throw new NotFoundException('Customer not found');
+
+    for (const field of ['phone', 'alternativePhone']) {
+      if (customerUpdate[field]) customerUpdate[field] = formatPhoneWithCode(customerUpdate[field]);
+    }
+
+    if (customerUpdate.phone) customerUpdate.key = customerUpdate.phone;
+    if (caseUpdate.agentId) {
+      const staff = await this.staff.findById(caseUpdate.agentId);
+      if (!staff) throw new NotFoundException('Staff member not found');
+
+      caseUpdate.supervisorId = staff.supervisorId;
+    }
+
+    const isStopped = CASE_STOP_STATUSES.includes(caseUpdate.status);
+    const isReopened = !!caseUpdate.status && !isStopped && CASE_STOP_STATUSES.includes(caze.status);
+
+    if (caseUpdate.status) Object.assign(caseUpdate, this.getStatusUpdates(caze, caseUpdate.status, reason));
+
+    const updated = await this.cases.findOneAndUpdate(
+      { _id: caze._id, updatedAt: loadedAt },
+      { $set: { ...caseUpdate, editedBy: user._id, editedAt: new Date() } },
+    );
+
+    if (!updated) throw new ConflictException(reloadMessage);
+    if (customerChanged) await this.customer.updateOne({ _id: caze.customerId }, { $set: customerUpdate });
+
+    await this.log.record(user, {
+      action: AuditAction.UPDATE,
+      module: AuditModule.CASE,
+      description: `Case ${caze.caseId} updated`,
+      recordId: caze._id,
+      recordType: 'case',
+      recordReference: caze.caseId,
+      metadata: {
+        reason,
+        changes,
+      },
+    });
+
+    if (isStopped) await this.cancelSchedules(caze._id);
+    if (isReopened) await this.restoreCalls(caze._id);
+    if (customerUpdate.phone) await this.resumeWrongNumberCases(caze.customerId);
+
+    const duplicate = await this.findCaseWithPhone(caze, [customerUpdate.phone, customerUpdate.alternativePhone]);
+    const warning = duplicate ? `. Warning: phone number is already on case ${duplicate.caseId}` : '';
+
+    const data = await this.cases.findById(id, { populate: [{ path: 'customer' }, { path: 'merchant' }] });
+
+    return {
+      data,
+      message: `Case successfully updated${warning}`,
+    };
+  }
+
   async upload(creator: User, payload: BulkUploadDto): Promise<ServiceResponse<Case | any>> {
     const { file, merchantId } = payload;
 
@@ -362,6 +463,111 @@ export class CaseService {
   /**
    * PRIVATE METHODS
    */
+
+  private validateAccounts(caze: Case, caseUpdate: Record<string, any>): void {
+    const { paymentAccount, paymentBank } = { ...caze.toObject(), ...caseUpdate };
+
+    const accountChanged = 'paymentAccount' in caseUpdate || 'paymentBank' in caseUpdate;
+    const guarantors: ICaseGuarantor[] = caseUpdate.guarantors ?? [];
+
+    if (
+      (accountChanged && paymentAccount && !paymentBank) ||
+      guarantors.some(({ accountNumber, bankName }) => accountNumber && !bankName)
+    )
+      throw new BadRequestException('A bank is required for every account number');
+  }
+
+  private getStatusUpdates(caze: Case, status: CaseStatus, reason?: string): Record<string, any> {
+    const now = new Date();
+    const isPaid = CASE_PAID_STATUSES.includes(status);
+
+    const updates: Record<string, any> = {
+      recoveredAt: isPaid ? (caze.recoveredAt ?? now) : null,
+      closedAt: isPaid ? (caze.closedAt ?? now) : null,
+    };
+
+    if (CASE_STOP_STATUSES.includes(status)) return { ...updates, paused: true, pauseReason: reason, pausedAt: now };
+    if (CASE_STOP_STATUSES.includes(caze.status))
+      return { ...updates, paused: false, pauseReason: null, pausedAt: null };
+
+    return updates;
+  }
+
+  private async cancelSchedules(caseId: ObjectId): Promise<void> {
+    await Promise.all([
+      this.call.updateMany(
+        { caseId, status: { $ne: CallScheduleStatus.COMPLETED } },
+        { $set: { status: CallScheduleStatus.CANCELLED } },
+      ),
+      this.message.updateMany(
+        {
+          caseId,
+          type: MessageType.RECOVERY,
+          status: { $in: [MessageScheduleStatus.PENDING, MessageScheduleStatus.FAILED] },
+        },
+        { $set: { status: MessageScheduleStatus.CANCELLED } },
+      ),
+    ]);
+  }
+
+  private async restoreCalls(caseId: ObjectId): Promise<void> {
+    await this.call.updateMany(
+      { caseId, status: CallScheduleStatus.CANCELLED },
+      { $set: { status: CallScheduleStatus.PENDING } },
+    );
+  }
+
+  private async resumeWrongNumberCases(customerId: ObjectId): Promise<void> {
+    const now = new Date();
+
+    const pausedCases = await this.cases.find({
+      customerId,
+      paused: true,
+      pauseReason: WRONG_NUMBER_PAUSE_REASON,
+      status: { $nin: CASE_STOP_STATUSES },
+    });
+
+    for (const { _id: caseId, recoveryState, prevRecoveryState } of pausedCases) {
+      await this.cases.updateOne(
+        { _id: caseId },
+        {
+          $set: {
+            paused: false,
+            pauseReason: null,
+            pausedAt: null,
+            ...(recoveryState === RecoveryState.CONTACT_UNVERIFIED && {
+              recoveryState: prevRecoveryState ?? null,
+              recoveryStateUpdatedAt: now,
+            }),
+          },
+        },
+      );
+
+      const [lastCall] = await this.call.find(
+        { caseId, status: CallScheduleStatus.COMPLETED },
+        { sort: { completedAt: -1 } },
+      );
+      if (!lastCall) continue;
+
+      await this.call.updateOne(
+        { _id: lastCall._id },
+        { $set: { status: CallScheduleStatus.PENDING, scheduledFor: now }, $unset: { completedAt: 1 } },
+      );
+    }
+  }
+
+  private async findCaseWithPhone(caze: Case, phones: (string | undefined)[]): Promise<Case | null> {
+    const suffixes = phones.filter(Boolean).map((phone) => new RegExp(`${phoneNationalDigits(phone)}$`));
+    if (!suffixes.length) return null;
+
+    const customers = await this.customer.find({
+      _id: { $ne: caze.customerId },
+      $or: [{ phone: { $in: suffixes } }, { alternativePhone: { $in: suffixes } }],
+    });
+    if (!customers.length) return null;
+
+    return this.cases.findOne({ customerId: { $in: customers.map(({ _id }) => _id) } });
+  }
 
   private calculateDebtAge(dueDate: Date): number {
     const due = new Date(dueDate);
@@ -552,7 +758,9 @@ export class CaseService {
     if (cacheKey && cache?.has(cacheKey)) return cache.get(cacheKey);
 
     if (candidates.length) {
-      const existing = await service.findOne({ phone: { $in: candidates } });
+      const existing = await service.findOne({
+        $or: [{ phone: { $in: candidates } }, { alternativePhone: { $in: candidates } }],
+      });
       if (existing) return existing;
     }
 

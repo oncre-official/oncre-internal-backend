@@ -10,6 +10,7 @@ export enum CallScheduleStatus {
   AVAILABLE = 'AVAILABLE',
   COMPLETED = 'COMPLETED',
   FAILED = 'FAILED',
+  CANCELLED = 'CANCELLED',
 }
 
 export enum CallDisposition {
