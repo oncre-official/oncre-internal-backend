@@ -78,6 +78,7 @@ export class AnalyticsService {
     const type = fillCounts(merchantRows, Object.values(MerchantType));
 
     const total = type.reduce((sum, row) => sum + row.count, 0);
+    
     const financialInstitutions = type.find((row: any) => row.key === FINANCIAL_INSTITUTION_TYPE)?.count || 0;
 
     return {
