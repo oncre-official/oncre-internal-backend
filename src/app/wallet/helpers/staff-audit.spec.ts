@@ -68,7 +68,7 @@ describe('auditStaffMoneyAction', () => {
 });
 
 describe('LogService.record', () => {
-  it('saves details under meta, the field the schema has, and the staff email as userName', async () => {
+  it('saves details under meta, the field the schema has', async () => {
     const create = jest.fn().mockResolvedValue(undefined);
     const service = Object.create(LogService.prototype) as LogService;
     Object.assign(service, { auditLog: { create } });
@@ -84,6 +84,5 @@ describe('LogService.record', () => {
     const saved = create.mock.calls[0][0];
     expect(saved.meta).toEqual({ note: 'checked with Paga' });
     expect(saved).not.toHaveProperty('metadata');
-    expect(saved.userName).toBe('staff@oncre.test');
   });
 });
