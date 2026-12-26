@@ -4,6 +4,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 
 import { Call } from '@on/app/call/model/call.model';
 import { CallRepository } from '@on/app/call/repository/call.repository';
+import { WRONG_NUMBER_PAUSE_REASON } from '@on/app/case/helper/const';
 import { Case } from '@on/app/case/model/case.model';
 import { CaseRepository } from '@on/app/case/repository/case.repository';
 import { DisputeRepository } from '@on/app/case/repository/dispute.repository';
@@ -254,7 +255,7 @@ export class OutcomeService extends OutcomeUtilsService {
       {
         $set: {
           paused: true,
-          pauseReason: 'Invalid or incorrect contact number',
+          pauseReason: WRONG_NUMBER_PAUSE_REASON,
           pausedAt: new Date(),
           lastOutcome: CallOutcome.WRONG_NUMBER,
           lastOutcomeAt: new Date(),

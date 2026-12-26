@@ -1,3 +1,5 @@
+import { ObjectId } from 'mongodb';
+
 export enum RecoveryClassification {
   MERCHANT = 'MERCHANT',
   FINANCIAL_INSTITUTION = 'FINANCIAL_INSTITUTION',
@@ -57,6 +59,14 @@ export interface ICaseFlags {
   reconciliationOpen?: boolean;
   inContinuationWorkflow?: boolean;
   escalationApproved?: boolean;
+}
+
+export interface ICaseGuarantor {
+  _id?: ObjectId | string;
+  name: string;
+  address: string;
+  accountNumber?: string;
+  bankName?: string;
 }
 
 export interface ICaseAssetDetails {

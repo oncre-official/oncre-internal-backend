@@ -92,6 +92,7 @@ export function findTemplate(type = MessageType.RECOVERY, day?: number): IMessag
 export function renderTemplate(template: string, vars: IRecoveryMessageValues | IActivateMessageValues): string {
   return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key) => {
     const value = vars[key];
+
     if (value === undefined) throw new BadGatewayException(`Missing template variable: ${key}`);
 
     return String(value);

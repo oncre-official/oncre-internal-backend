@@ -78,6 +78,7 @@ export class AnalyticsService {
     const type = fillCounts(merchantRows, Object.values(MerchantType));
 
     const total = type.reduce((sum, row) => sum + row.count, 0);
+    
     const financialInstitutions = type.find((row: any) => row.key === FINANCIAL_INSTITUTION_TYPE)?.count || 0;
 
     return {
@@ -362,7 +363,7 @@ export class AnalyticsService {
           $match: {
             ...merchantFilter,
             scheduledFor: { $lte: new Date() },
-            status: { $ne: CallScheduleStatus.COMPLETED },
+            status: { $nin: [CallScheduleStatus.COMPLETED, CallScheduleStatus.CANCELLED] },
           },
         },
         { $group: { _id: '$engine', count: { $sum: 1 } } },

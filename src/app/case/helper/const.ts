@@ -1,5 +1,7 @@
 import { RecoveryClassification, TaskPriority } from '../types/index.interface';
 
+export const WRONG_NUMBER_PAUSE_REASON = 'Invalid or incorrect contact number';
+
 export interface IRecoveryTaskConfig {
   day: number;
   title: string;

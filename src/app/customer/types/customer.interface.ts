@@ -13,6 +13,7 @@ export interface ICustomer extends IBaseType {
   createdBy?: ObjectId;
   customerId: string;
   phone: string;
+  alternativePhone?: string;
   key: string;
   name: string;
   address: string;

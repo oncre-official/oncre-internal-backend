@@ -1,9 +1,11 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ObjectId } from 'mongodb';
 
 import {
   ICaseAssetDetails,
   ICaseFlags,
+  ICaseGuarantor,
   RecoveryClassification,
   RecoveryScheduleStatus,
 } from '../types/index.interface';
@@ -44,6 +46,30 @@ export class CaseFlags implements ICaseFlags {
 }
 
 export const CaseFlagsSchema = SchemaFactory.createForClass(CaseFlags);
+
+@Schema({ versionKey: false })
+export class CaseGuarantor implements ICaseGuarantor {
+  @ApiProperty({ type: String })
+  _id?: ObjectId;
+
+  @ApiProperty()
+  @Prop({ type: String, required: true })
+  name: string;
+
+  @ApiProperty()
+  @Prop({ type: String, required: true })
+  address: string;
+
+  @ApiPropertyOptional({ description: 'Masked in responses (last 4 digits)' })
+  @Prop({ type: String })
+  accountNumber?: string;
+
+  @ApiPropertyOptional()
+  @Prop({ type: String })
+  bankName?: string;
+}
+
+export const CaseGuarantorSchema = SchemaFactory.createForClass(CaseGuarantor);
 
 @Schema({ _id: false, versionKey: false })
 export class CaseAssetDetails implements ICaseAssetDetails {

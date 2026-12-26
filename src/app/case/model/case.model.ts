@@ -8,6 +8,7 @@ import { Customer } from '@on/app/customer/model/customer.model';
 import { Merchant } from '@on/app/merchant/model/merchant.model';
 import { Product } from '@on/app/merchant/types/index.interface';
 import { Staff } from '@on/app/staff/model/staff.model';
+import { maskCaseAccounts } from '@on/helpers/mask';
 
 import { ICase } from '../types/case.interface';
 import {
@@ -25,6 +26,8 @@ import {
   CaseAssetDetailsSchema,
   CaseFlags,
   CaseFlagsSchema,
+  CaseGuarantor,
+  CaseGuarantorSchema,
   CaseTags,
   CaseTagsSchema,
   RecoverySchedule,
@@ -95,9 +98,17 @@ export class Case extends Document implements ICase {
   @Prop({ type: String, required: false })
   description: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Masked in responses (last 4 digits)' })
   @Prop({ type: String, required: false })
   paymentAccount: string;
+
+  @ApiPropertyOptional()
+  @Prop({ type: String, required: false })
+  paymentBank?: string;
+
+  @ApiPropertyOptional({ type: [CaseGuarantor] })
+  @Prop({ type: [CaseGuarantorSchema], default: [] })
+  guarantors?: CaseGuarantor[];
 
   @ApiPropertyOptional()
   @Prop({ type: String, required: false })
@@ -231,6 +242,17 @@ export class Case extends Document implements ICase {
   @Prop({ type: Date })
   lastOutcomeAt?: Date;
 
+  @ApiPropertyOptional({ type: String, description: 'User who last edited the case' })
+  @Prop({ type: Types.ObjectId, ref: 'User' })
+  editedBy?: ObjectId;
+
+  @ApiPropertyOptional({ type: Date })
+  @Prop({ type: Date })
+  editedAt?: Date;
+
+  @ApiPropertyOptional({ type: Date, description: 'Send this back when updating the case' })
+  updatedAt?: Date;
+
   /**
    * ATTRIBUTES
    */
@@ -277,4 +299,4 @@ CaseSchema.virtual('agent', {
 });
 
 CaseSchema.set('toObject', { virtuals: true });
-CaseSchema.set('toJSON', { virtuals: true });
+CaseSchema.set('toJSON', { virtuals: true, transform: (_doc, caze) => maskCaseAccounts(caze) });

@@ -29,6 +29,10 @@ export class Customer extends Document implements ICustomer {
   @Prop({ required: true })
   phone: string;
 
+  @ApiProperty({ description: 'Alternative phone number of the customer', required: false })
+  @Prop({ required: false })
+  alternativePhone?: string;
+
   @ApiProperty({ description: 'Personal name of the customer', example: 'John Doe' })
   @Prop({ required: true })
   name: string;

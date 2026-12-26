@@ -87,14 +87,12 @@ export class LogService {
   }
 
   async record(user: User, payload: CreateAuditLogPayload) {
-    // the schema field is meta, anything sent as metadata was being dropped
-    const { metadata, ...rest } = payload;
+    const { metadata, ...others } = payload;
 
     return this.auditLog.create({
-      ...rest,
-      ...(metadata ? { meta: metadata } : {}),
+      ...others,
+      meta: metadata,
       userId: user?._id ? new ObjectId(String(user._id)) : undefined,
-      userName: user?.email,
       status: payload.status ?? AuditStatus.SUCCESS,
       createdAt: new Date(),
     });

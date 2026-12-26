@@ -163,7 +163,7 @@ export class CallService {
         ...(scheduledFor || {}),
         $lte: scheduledFor?.$lte && scheduledFor.$lte < now ? scheduledFor.$lte : now,
       },
-      status: { $ne: CallScheduleStatus.COMPLETED },
+      status: { $nin: [CallScheduleStatus.COMPLETED, CallScheduleStatus.CANCELLED] },
     };
 
     let pipeline: any[] = [];
@@ -218,6 +218,7 @@ export class CallService {
     if (!call) throw new NotFoundException('Call with id not found');
 
     if (call.status === CallScheduleStatus.COMPLETED) throw new BadRequestException('Call has already been logged');
+    if (call.status === CallScheduleStatus.CANCELLED) throw new BadRequestException('Call has been cancelled');
 
     const agentId = user && user?.staff ? user?.staff?._id : call.case?.agentId;
     if (!agentId) throw new BadRequestException('Agent id can not be null');
