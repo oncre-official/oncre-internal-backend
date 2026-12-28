@@ -8,4 +8,5 @@ export interface IToken extends IBaseType {
   type: TokenType;
   token: string;
   expiresAt: Date;
+  attempts?: number;
 }

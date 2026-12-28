@@ -1,24 +1,28 @@
-import { Controller, Post, Body, Res, Req } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiTags, ApiUnprocessableEntityResponse } from '@nestjs/swagger';
+import { Controller, Post, Body, Res, Req, UseGuards } from '@nestjs/common';
+import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
+import { ApiErrors } from '@on/decorators/api-response.decorator';
 import { ErrorResponse, JsonResponse } from '@on/handlers/responses';
 import { ApiResponseDTO } from '@on/utils/dto/response.dto';
 import { ResponseDTO } from '@on/utils/types';
 
 import { AuthService } from './auth.service';
 import { LoginDto, ResetPasswordDto, SharedAuthDto } from './dto/auth.dto';
+import { RateLimit, RateLimitGuard } from './guard/rate-limit.guard';
 
 import type { Response, Request } from 'express';
 
 @ApiTags('Auth')
-@ApiUnprocessableEntityResponse({ description: 'Error occurred', type: ApiResponseDTO })
-@Controller('api/v1/auth')
+@ApiErrors({ rateLimited: true })
+@UseGuards(RateLimitGuard)
+@Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @ApiOperation({
     summary: 'Login User',
-    description: 'Allow user to login',
+    description:
+      'Staff sign in. Merchants are refused, they sign in on the OnCRE app. Limit: 30 a minute per IP address.',
   })
   @ApiOkResponse({ description: 'User successful login', type: ApiResponseDTO })
   @Post('login')
@@ -34,9 +38,12 @@ export class AuthController {
 
   @ApiOperation({
     summary: 'User Forget Password',
-    description: 'Allow user to reset their password by sending an OTP to their phone number or email address',
+    description:
+      'Sends a reset OTP to the phone number or email. The reply only has the userId, never the OTP. ' +
+      'Merchants are refused. Limit: 20 every 10 minutes per IP address.',
   })
   @ApiOkResponse({ description: 'User password otp sent successful', type: ApiResponseDTO })
+  @RateLimit(20, 600)
   @Post('forget-password')
   async forgetPassword(
     @Body() payload: SharedAuthDto,
@@ -54,7 +61,9 @@ export class AuthController {
 
   @ApiOperation({
     summary: 'User Reset their Password',
-    description: 'Allow user to reset their password using the OTP received on their phone number or email address',
+    description:
+      'Reset the password with the OTP. 5 wrong codes and the OTP stops working, ask for a new one. ' +
+      'Merchants are refused. Limit: 30 a minute per IP address.',
   })
   @ApiOkResponse({ description: 'Reset successful', type: ApiResponseDTO })
   @Post('reset-password')

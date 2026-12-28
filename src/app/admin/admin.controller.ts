@@ -5,11 +5,13 @@ import { Roles } from '@on/decorators/roles.decorator';
 import { User } from '@on/decorators/user.decorator';
 import { ErrorResponse, JsonResponse } from '@on/handlers/responses';
 import { requestFilter } from '@on/helpers/filter';
+import { paginate } from '@on/helpers/pagination';
 import { ApiResponseDTO } from '@on/utils/dto/response.dto';
 import { ResponseDTO } from '@on/utils/types';
 
 import { JwtAuthGuard } from '../auth/guard/auth.guard';
 import { RoleGuard } from '../auth/guard/role.guard';
+import { StaffGuard } from '../auth/guard/staff.guard';
 import { User as UserDocument } from '../user/model/user.model';
 
 import { AdminService } from './admin.service';
@@ -23,7 +25,7 @@ import type { Response, Request } from 'express';
 
 @ApiTags('Admin')
 @ApiUnprocessableEntityResponse({ description: 'Error occurred', type: ApiResponseDTO })
-@Controller('api/v1/admin')
+@Controller('admin')
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
@@ -37,11 +39,11 @@ export class AdminController {
     description: 'Allow admin get users',
   })
   @ApiOkResponse({ description: 'Get users successful ', type: ApiResponseDTO })
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, StaffGuard)
   @Get('users')
   async findUser(@Query() query: QueryUserDto, @Res() res: Response, @Req() req: Request): Promise<ResponseDTO> {
     try {
-      const { skip, limit } = query;
+      const { skip, limit } = paginate(query);
 
       const filter = requestFilter(query);
 

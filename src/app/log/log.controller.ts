@@ -4,6 +4,7 @@ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags, ApiUnprocessableEn
 import { Roles } from '@on/decorators/roles.decorator';
 import { ErrorResponse, JsonResponse } from '@on/handlers/responses';
 import { requestFilter } from '@on/helpers/filter';
+import { paginate } from '@on/helpers/pagination';
 import { QueryDto } from '@on/utils/dto/query.dto';
 import { ApiResponseDTO } from '@on/utils/dto/response.dto';
 import { ResponseDTO } from '@on/utils/types';
@@ -18,7 +19,7 @@ import type { Response, Request } from 'express';
 
 @ApiTags('Log')
 @ApiUnprocessableEntityResponse({ description: 'Error occurred', type: ApiResponseDTO })
-@Controller('api/v1/logs')
+@Controller('logs')
 export class LogController {
   constructor(private readonly logService: LogService) {}
 
@@ -33,7 +34,7 @@ export class LogController {
   @Get('audit')
   async findLog(@Query() query: QueryDto, @Res() res: Response, @Req() req: Request): Promise<ResponseDTO> {
     try {
-      const { skip, limit } = query;
+      const { skip, limit } = paginate(query);
 
       const filter = requestFilter(query, { convertToRegex: false });
 

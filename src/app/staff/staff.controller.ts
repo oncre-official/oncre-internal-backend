@@ -4,12 +4,14 @@ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags, ApiUnprocessableEn
 import { Roles } from '@on/decorators/roles.decorator';
 import { ErrorResponse, JsonResponse } from '@on/handlers/responses';
 import { requestFilter } from '@on/helpers/filter';
+import { paginate } from '@on/helpers/pagination';
 import { QueryDto } from '@on/utils/dto/query.dto';
 import { ApiResponseDTO } from '@on/utils/dto/response.dto';
 import { ResponseDTO } from '@on/utils/types';
 
 import { JwtAuthGuard } from '../auth/guard/auth.guard';
 import { RoleGuard } from '../auth/guard/role.guard';
+import { StaffGuard } from '../auth/guard/staff.guard';
 
 import { Staff } from './model/staff.model';
 import { StaffService } from './staff.service';
@@ -18,7 +20,7 @@ import type { Response, Request } from 'express';
 
 @ApiTags('Staff')
 @ApiUnprocessableEntityResponse({ description: 'Error occurred', type: ApiResponseDTO })
-@Controller('api/v1/staffs')
+@Controller('staffs')
 export class StaffController {
   constructor(private readonly staffService: StaffService) {}
 
@@ -28,11 +30,11 @@ export class StaffController {
     description: 'Allows users get staffs',
   })
   @ApiOkResponse({ description: 'Get staffs successful ', type: [Staff] })
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, StaffGuard)
   @Get()
   async findStaff(@Query() query: QueryDto, @Res() res: Response, @Req() req: Request): Promise<ResponseDTO> {
     try {
-      const { skip, limit } = query;
+      const { skip, limit } = paginate(query);
 
       const filter = requestFilter(query, { convertToRegex: false });
 
@@ -50,7 +52,7 @@ export class StaffController {
     description: 'Allows users get a single staff by id',
   })
   @ApiOkResponse({ description: 'Get staff successful', type: ApiResponseDTO })
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, StaffGuard)
   @Get(':id')
   async getStaff(@Param('id') id: string, @Res() res: Response, @Req() req: Request): Promise<ResponseDTO> {
     try {
